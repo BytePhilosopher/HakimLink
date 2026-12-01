@@ -27,9 +27,13 @@ def print_menu():
     print(MENU_TEXT.strip())
 
 
-def run_cli(engine=None):
-    """Run the basic menu loop (options only until MatchingEngine is merged)."""
-    activity_log = DoublyLinkedList(capacity=100)
+def run_cli(engine=None, activity_log=None):
+    """Run the menu loop sharing a single activity_log for bookings and cancellations."""
+    if activity_log is None:
+        if engine is not None and getattr(engine, "activity_log", None) is not None:
+            activity_log = engine.activity_log
+        else:
+            activity_log = DoublyLinkedList(capacity=100)
 
     actions = {
         "1": "Register doctor",
@@ -48,18 +52,21 @@ def run_cli(engine=None):
         if choice == "0":
             print("Goodbye!")
             break
-        elif choice in actions:
-            label = actions[choice]
-            activity_log.add_head(f"Selected menu option: {label}")
-            if choice == "7":
-                print("\n--- Recent Activity ---")
+        elif choice == "7":
+            print("\n--- Recent Bookings & Cancellations ---")
+            if len(activity_log) == 0:
+                print("No booking or cancellation events yet.")
+            else:
                 for event in activity_log:
                     print(f"- {event}")
-            elif engine is None:
+        elif choice in actions:
+            label = actions[choice]
+            if engine is None:
                 print(f"[{label}] Matching engine not connected yet.")
         else:
             print("Invalid choice. Please enter a number from 0 to 7.")
 
 
 if __name__ == "__main__":
-    run_cli()
+    shared_log = DoublyLinkedList(capacity=100)
+    run_cli(activity_log=shared_log)

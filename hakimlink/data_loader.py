@@ -5,6 +5,9 @@ Owner: Zufan Fekadie
 
 import json
 
+from hakimlink.structures.graph import load_graph
+from hakimlink.structures.hash_table import HashTable
+
 
 def _is_number(value):
     """Return True if value is an int or float (excluding bool)."""
@@ -27,19 +30,21 @@ def _load_json(filepath):
             raise ValueError(f"Invalid JSON in {filepath}: {exc}") from exc
 
 
-def load_doctors(filepath):
-    """Load and validate doctor records from a JSON file."""
+def load_doctors(filepath, registry=None):
+    """Load, validate, and register doctors into a HashTable (rejecting duplicates)."""
     data = _load_json(filepath)
     if not isinstance(data, list):
         raise ValueError("Doctors JSON must be a list of records")
 
-    doctors = []
+    if registry is None:
+        registry = HashTable()
+
     for idx, doc in enumerate(data):
         label = f"Doctor[{idx}]"
         if not isinstance(doc, dict):
             raise ValueError(f"{label}: record must be an object")
 
-        _require_non_empty_str(doc, "license", label)
+        license_no = _require_non_empty_str(doc, "license", label)
         _require_non_empty_str(doc, "name", label)
         _require_non_empty_str(doc, "specialty", label)
         _require_non_empty_str(doc, "town", label)
@@ -53,57 +58,38 @@ def load_doctors(filepath):
             if not _is_number(rating) or not (0 <= rating <= 5):
                 raise ValueError(f"{label}: 'rating' must be between 0 and 5")
 
-        doctors.append(doc)
-    return doctors
+        if not registry.register(license_no, doc):
+            raise ValueError(f"{label}: duplicate license number '{license_no}'")
+
+    return registry
 
 
 def load_towns(filepath):
-    """Load and validate town/road data from a JSON file."""
+    """Validate towns/roads JSON ({"towns": [...], "roads": [...]}) and load via graph.load_graph."""
     data = _load_json(filepath)
+    if not isinstance(data, dict):
+        raise ValueError("Towns JSON must be an object with 'towns' and 'roads'")
 
-    if isinstance(data, dict):
-        # Supports {"towns": [...], "roads": [...]} or adjacency dict {"TownA": {"TownB": km}}
-        if "roads" in data:
-            roads = data["roads"]
-            if not isinstance(roads, list):
-                raise ValueError("Towns JSON: 'roads' must be a list")
-            for idx, road in enumerate(roads):
-                _validate_road(road, f"Road[{idx}]")
-            return data
+    towns = data.get("towns")
+    roads = data.get("roads")
+    if not isinstance(towns, list) or not isinstance(roads, list):
+        raise ValueError("Towns JSON must contain 'towns' (list) and 'roads' (list)")
 
-        for town, neighbors in data.items():
-            if not isinstance(town, str) or not town.strip():
-                raise ValueError("Towns JSON: town name must be a non-empty string")
-            if not isinstance(neighbors, dict):
-                raise ValueError(f"Town '{town}': neighbors must be an object")
-            for dest, km in neighbors.items():
-                if not isinstance(dest, str) or not dest.strip():
-                    raise ValueError(f"Town '{town}': destination must be a non-empty string")
-                if not _is_number(km) or km <= 0:
-                    raise ValueError(f"Road '{town}' -> '{dest}': distance must be > 0")
-        return data
+    for idx, town in enumerate(towns):
+        if not isinstance(town, str) or not town.strip():
+            raise ValueError(f"Town[{idx}]: name must be a non-empty string")
 
-    if isinstance(data, list):
-        for idx, item in enumerate(data):
-            if not isinstance(item, dict):
-                raise ValueError(f"Town[{idx}]: record must be an object")
-            if "from" in item or "to" in item or "km" in item:
-                _validate_road(item, f"Road[{idx}]")
-            else:
-                _require_non_empty_str(item, "name", f"Town[{idx}]")
-        return data
+    for idx, road in enumerate(roads):
+        label = f"Road[{idx}]"
+        if not isinstance(road, dict):
+            raise ValueError(f"{label}: road must be an object")
+        _require_non_empty_str(road, "from", label)
+        _require_non_empty_str(road, "to", label)
+        km = road.get("km")
+        if not _is_number(km) or km <= 0:
+            raise ValueError(f"{label}: 'km' must be > 0")
 
-    raise ValueError("Towns JSON must be a list or an object")
-
-
-def _validate_road(road, label):
-    if not isinstance(road, dict):
-        raise ValueError(f"{label}: road must be an object")
-    _require_non_empty_str(road, "from", label)
-    _require_non_empty_str(road, "to", label)
-    km = road.get("km")
-    if not _is_number(km) or km <= 0:
-        raise ValueError(f"{label}: 'km' must be > 0")
+    return load_graph(filepath)
 
 
 def load_requests(filepath):

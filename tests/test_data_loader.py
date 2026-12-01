@@ -7,6 +7,8 @@ import json
 import pytest
 
 from hakimlink.data_loader import load_doctors, load_requests, load_towns
+from hakimlink.structures import graph
+from hakimlink.structures.hash_table import HashTable
 
 
 def _write_json(tmp_path, name, content):
@@ -27,7 +29,7 @@ def test_missing_file_raises(tmp_path):
         load_doctors(tmp_path / "missing.json")
 
 
-def test_load_doctors_valid_and_invalid(tmp_path):
+def test_load_doctors_valid_duplicate_and_invalid(tmp_path):
     valid = _write_json(
         tmp_path,
         "doctors.json",
@@ -42,7 +44,22 @@ def test_load_doctors_valid_and_invalid(tmp_path):
             }
         ],
     )
-    assert len(load_doctors(valid)) == 1
+    registry = load_doctors(valid)
+    assert isinstance(registry, HashTable)
+    assert len(registry) == 1
+    assert registry.get("ET-101")["name"] == "Dr. Abebe"
+
+    # Duplicate license rejected
+    dup = _write_json(
+        tmp_path,
+        "dup_doctors.json",
+        [
+            {"license": "ET-101", "name": "Dr. A", "specialty": "GP", "town": "Adama", "rate": 100},
+            {"license": "ET-101", "name": "Dr. B", "specialty": "GP", "town": "Adama", "rate": 200},
+        ],
+    )
+    with pytest.raises(ValueError, match="duplicate"):
+        load_doctors(dup)
 
     # rate <= 0 rejected
     bad_rate = _write_json(
@@ -101,24 +118,33 @@ def test_load_requests_valid_and_invalid(tmp_path):
 
 
 def test_load_towns_valid_and_invalid(tmp_path):
-    valid_adj = _write_json(
+    valid = _write_json(
         tmp_path,
-        "towns_adj.json",
-        {"Addis Ababa": {"Adama": 99}, "Adama": {"Addis Ababa": 99}},
+        "towns.json",
+        {
+            "towns": ["Addis Ababa", "Adama"],
+            "roads": [{"from": "Addis Ababa", "to": "Adama", "km": 92}],
+        },
     )
-    assert "Addis Ababa" in load_towns(valid_adj)
+    assert load_towns(valid) is True
+    assert graph.dijkstra("Addis Ababa")["Adama"] == 92
 
-    valid_list = _write_json(
+    # Unsupported formats rejected
+    wrong_format = _write_json(
         tmp_path,
         "towns_list.json",
-        [{"from": "Addis Ababa", "to": "Adama", "km": 99}],
+        [{"from": "Addis Ababa", "to": "Adama", "km": 92}],
     )
-    assert len(load_towns(valid_list)) == 1
+    with pytest.raises(ValueError):
+        load_towns(wrong_format)
 
     bad_km = _write_json(
         tmp_path,
         "bad_km.json",
-        [{"from": "Addis Ababa", "to": "Adama", "km": -5}],
+        {
+            "towns": ["Addis Ababa", "Adama"],
+            "roads": [{"from": "Addis Ababa", "to": "Adama", "km": -5}],
+        },
     )
     with pytest.raises(ValueError):
         load_towns(bad_km)
