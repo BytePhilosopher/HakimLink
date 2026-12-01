@@ -102,35 +102,36 @@ when `doctor` is populated. For an unbooked request with conflicts,
 
 ### `MatchingEngine.__init__`
 
-The constructor receives the dependencies instead of creating them. This
-dependency injection lets the CLI or integration layer connect the actual
-team implementations and also makes the engine easier to test with small fake
-structures.
+The constructor receives the list-based request heap, trie, doctor hash table,
+town graph, and optional activity log. The engine imports and calls the team's
+concrete APIs directly, so a mismatched method or record shape fails visibly.
 
 ### `process_next_request`
 
-This is the main algorithm. It extracts one request, checks that required
-fields exist, gets specialty candidates and graph distances, retrieves and
-filters doctor profiles, sorts eligible candidates, and checks schedules in
-rank order. Once a free schedule is found, it inserts the requested interval,
-creates a result, records an activity event, and returns immediately.
+This is the main algorithm. It extracts the tuple
+`(urgency, arrival_time, request_id, request)`, gets specialty candidates and
+graph distances, retrieves and filters doctor profiles, sorts eligible
+candidates, and checks schedules in rank order. Once a free schedule is
+found, it inserts the requested interval, creates a result, records an
+activity event, and returns immediately. An empty heap raises `IndexError`,
+which the engine converts to `None`.
 
 The booking is inserted only after the candidate has passed the overlap check.
 If all candidates overlap, no interval is inserted. Instead, the engine asks
 the nearest candidate's schedule for a next-free-slot suggestion.
 
-### Small integration helpers
+### Request submission and ratings
 
-Methods beginning with `_` keep the workflow readable and adapt to common
-operation names or data representations. `_value` reads either dictionaries
-or objects. `_distance` treats missing and infinite distances as unreachable.
-The overlap and insert helpers check for the schedule operations the proposal
-specifies. The engine does not own profile validation or the internals of any
-team structure.
+`submit_request(heap, request)` calls the shared heap's
+`request_priority(urgency, arrival_time, request_id)` and inserts that key
+with the request as the final tuple item. `rate_doctor(table, license, stars)`
+looks up a doctor, validates a 1–5 rating, and returns the updated average.
+`Doctor` and `Request` in `hakimlink/models.py` define the shared record fields.
 
-The module also exposes a convenience function named
-`process_next_request(...)`, for callers that do not want to keep a
-`MatchingEngine` object.
+Times are numeric hours. A fee is `doctor.rate * (request.end - request.start)`.
+When every candidate is busy, the interval tree is called as
+`next_free_slot(request.start, request.end - request.start)`; the second
+argument is a duration, not an end time.
 
 ## 6. Complexity
 
@@ -170,6 +171,30 @@ Suppose an emergency request asks for Pediatrics in Bishoftu from 14:00 to
    result and adds a booking event to the recent activity log.
 8. If everyone is busy, the request remains unbooked and the result may
    suggest the nearest candidate's next free slot.
+
+Use this constructor/request example in a manual walkthrough:
+
+```python
+request = Request("REQ-1", "Patient", "Bishoftu", "Pediatrics",
+                  urgency=0, arrival_time=1, start=14, end=15)
+heap = []
+submit_request(heap, request)
+engine = MatchingEngine(heap, specialty_trie, doctor_table, town_graph, log)
+result = engine.process_next_request()
+```
+
+The test file exercises the empty heap, emergency ordering, missing specialty
+matches, unreachable doctors, busy-nearest fallback, deterministic tie breaks,
+all-busy slot suggestions, numeric fee calculation, activity logging, and
+rating validation. Its heap operations are test doubles matching the shared
+list API, so it tests the engine without replacing the heap owner's code.
+
+## 8. Test status
+
+`python -m pytest tests/test_matching.py -q` currently reports **9 passed**.
+These are matching unit tests with structure doubles. They do not prove that
+the team's real heap, trie, hash table, graph, interval tree, or CLI has been
+integrated; run the full suite after those modules are available.
 
 Intervals are expected to be half-open `[start, end)`, as stated in the
 proposal. Thus a booking ending at 15:00 and another beginning at 15:00 do not
