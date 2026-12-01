@@ -16,9 +16,9 @@ Course project for CoSc 2092 Data Structures and Algorithms, Addis Ababa Univers
 | `hakimlink/structures/trie.py` | Trie prefix search | Semira Bereka | ✅ merged |
 | `hakimlink/structures/interval_tree.py` | AVL Interval Tree schedules | Simretemedhn Sisay | ✅ merged |
 | `hakimlink/models.py`, `hakimlink/matching.py` | Doctor/Request models, matching engine | Solomon Tsega | 🔄 PR #2, changes requested |
-| `hakimlink/naive.py`, `data/generate.py`, `tests/conftest.py`, `benchmarks/` | Naive baselines, test data, benchmarks | Yostina Abera | ⏳ not started |
+| `hakimlink/naive.py`, `data/generate.py`, `tests/conftest.py`, `benchmarks/` | Naive baselines, test data, benchmarks | Yostina Abera | ✅ done (branch `feature/yostina-baselines-benchmarks`) |
 | `hakimlink/structures/linked_list.py`, `hakimlink/data_loader.py`, `hakimlink/cli.py` | Activity log, JSON loading, CLI | Zufan Fekadie | 🔄 PR #5, changes requested |
-| `data/` | Sample doctors, towns (15), requests | — | towns done |
+| `data/` | Sample doctors (100), towns (15), requests (50) | — | ✅ done |
 
 ## Run
 
@@ -180,13 +180,19 @@ Files: `hakimlink/models.py` (new), `hakimlink/matching.py`
 - [ ] Tests in `tests/test_matching.py`: no doctors with that specialty, unreachable town, nearest doctor busy so the next one is booked, tie-breaking, everyone busy so a free slot is suggested, empty queue
 - [ ] Remove `doc/Project Proposal.pdf` from the PR
 
-### Yostina Abera: Naive Baselines, Test Data & Test Infrastructure ⏳
-Files: `hakimlink/naive.py` (new), `data/generate.py` (new), `tests/conftest.py` (new), `benchmarks/benchmark.py`
-- [ ] Naive versions to compare against: linear-search registry, list-scan prefix search, unsorted-list queue, list-based conflict check
-- [ ] Data generator for 100 / 500 / 1,000 / 5,000 sample doctors (Ethiopian names, specialties, towns)
-- [ ] Shared pytest fixtures in `conftest.py` that build the **real** structures (sample doctors in `HashTable` + `Trie`, graph from `data/towns.json`, sample request heap)
-- [ ] Benchmark script outline that times our structures against the naive versions
+### Yostina Abera: Naive Baselines, Test Data & Test Infrastructure ✅ (review remaining)
+Files: `hakimlink/naive.py`, `data/generate.py`, `tests/conftest.py`, `benchmarks/benchmark.py`, `tests/test_naive.py`, `tests/test_generate.py`, `tests/test_benchmark.py`
+- [x] Naive versions with the same method names as the real structures: `NaiveRegistry`, `NaivePrefixSearch`, `NaiveQueue`, `NaiveSchedule`
+- [x] Cross-check tests: naive and real structures must give identical answers on generated data
+- [x] Data generator for any size with a fixed seed; output passes `data_loader`; filled `data/doctors.json` (100) and `data/requests.json` (50)
+- [x] Shared pytest fixtures in `conftest.py` that build the **real** structures: `sample_doctors`, `registry`, `name_trie`, `specialty_trie`, `town_graph`, `request_heap`, `busy_schedule`, `activity_log`, `make_doctors`, `make_requests`
+- [x] Benchmark for 100 / 500 / 1,000 / 5,000 doctors; results in `benchmarks/results.md`
 - [ ] Review everyone's tests for missing edge cases; put together the test results for the progress report
+
+```bash
+python data/generate.py --doctors 500 --requests 200        # regenerate sample data (seeded)
+python -m benchmarks.benchmark --markdown benchmarks/results.md
+```
 
 ### Zufan Fekadie: Doubly Linked List + Data Loading + CLI Skeleton 🔄 PR #5
 Files: `hakimlink/structures/linked_list.py`, `hakimlink/data_loader.py`, `hakimlink/cli.py`
