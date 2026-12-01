@@ -11,6 +11,64 @@ Course project for CoSc 2092 Data Structures and Algorithms, Addis Ababa Univers
 |---|---|---|
 | `hakimlink/structures/hash_table.py` | Hash Table, doctor registry | Kedist Eyasu |
 | `hakimlink/structures/graph.py` | Weighted Graph + Dijkstra | Lawgaw Sefineh |
+<=========================================
+## Weighted Graph and Dijkstra's Shortest Path
+### 1. Overview
+The Weighted Graph module manages Ethiopian towns and the road connections between them. Each town is represented as a vertex, while each road is represented as an edge with a distance in kilometers as its weight.
+This module is used by HakimLink to calculate the shortest road distance between towns, helping the system identify suitable nearby doctors based on road distance.
+### 2. Files
+| File | Responsibility |
+|---|---|
+| `hakimlink/structures/graph.py` | Implements graph operations and Dijkstra's shortest-path algorithm |
+| `data/towns.json` | Stores the initial list of towns and road connections |
+
+### 3. Main Operations
+- `add_town(town)` – Adds a new town to the graph.
+- `add_road(a, b, km)` – Adds a road between two towns with its distance in kilometers.
+- `remove_road(a, b)` – Removes the road connection between two towns.
+- `neighbors(town)` – Returns all towns directly connected to a given town and their road distances.
+- `dijkstra(source)` – Calculates the shortest distance from a source town to every other town.
+### 4. Data Structures and Algorithm
+**Custom HashTable:** Stores towns and their adjacency lists. Each town is associated with a list of neighboring towns and their road distances.
+**Weighted Graph:** Represents towns as vertices and roads as weighted edges.
+**Dijkstra's Algorithm:** Calculates the shortest road distances from a selected source town to all reachable towns.
+**Custom MinHeap:** Used by Dijkstra's algorithm to efficiently select the town with the smallest tentative distance.
+### 5. Data Representation
+The graph uses an adjacency-list representation.
+Example:
+```python
+"Mekelle": [
+    ("Adigrat", 115),
+    ("Axum", 100)
+]
+```
+This means Mekelle has road connections to Adigrat and Axum with the specified sample distances.
+### 6. Initial Data
+The `towns.json` file contains at least 15 Ethiopian towns and their initial road connections.
+The road distances are preliminary approximate sample values for the student prototype and should be verified before being treated as actual road measurements.
+### 7. Testing
+The following cases will be tested:
+1. Distance from a town to itself should be zero.
+2. An unreachable town should have an infinite distance.
+3. A graph containing only one town should work correctly.
+4. Dijkstra should return the correct shortest distance when multiple routes exist.
+5. An unknown source town should be handled appropriately.
+6. Adding and removing roads should update the graph correctly.
+### 8. Complexity
+For an adjacency-list graph using a binary MinHeap, Dijkstra's algorithm has a typical time complexity of:
+\[
+O((V+E)\log V)
+\]
+Where:
+- \(V\) = Number of towns (vertices).
+- \(E\) = Number of road connections (edges).
+### 9. Limitations
+- Road distances are approximate sample data.
+- The prototype does not use live traffic information.
+- The system does not calculate real-time travel duration.
+- Available destinations depend on the towns and roads included in the dataset.
+====================================>
+
 | `hakimlink/structures/min_heap.py` | Min-Heap priority queue | Natnael Endale |
 | `hakimlink/structures/trie.py` | Trie prefix search | Semira Bereka |
 | `hakimlink/structures/interval_tree.py` | AVL Interval Tree schedules | Simretemedhn Sisay |
