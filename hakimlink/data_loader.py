@@ -5,8 +5,8 @@ Owner: Zufan Fekadie
 
 import json
 
-from hakimlink.structures.graph import load_graph
-from hakimlink.structures.hash_table import HashTable
+from structures.graph import load_graph
+from structures.hash_table import HashTable
 
 
 def _is_number(value):

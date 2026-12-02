@@ -6,7 +6,7 @@
 Owner: Zufan Fekadie
 """
 
-from hakimlink.structures.linked_list import DoublyLinkedList
+from structures.linked_list import DoublyLinkedList
 
 
 MENU_TEXT = """
