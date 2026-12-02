@@ -1,1 +1,102 @@
-[]
+
+{
+  "towns": [
+    "Addis Ababa",
+    "Adama",
+    "Bishoftu",
+    "Debre Birhan",
+    "Ambo",
+    "Jimma",
+    "Shashemene",
+    "Hawassa",
+    "Dire Dawa",
+    "Dessie",
+    "Bahir Dar",
+    "Gondar",
+    "Mekelle",
+    "Adigrat",
+    "Axum"
+  ],
+  "roads": [
+    {
+      "from": "Addis Ababa",
+      "to": "Bishoftu",
+      "km": 52
+    },
+    {
+      "from": "Addis Ababa",
+      "to": "Adama",
+      "km": 92
+    },
+    {
+      "from": "Addis Ababa",
+      "to": "Debre Birhan",
+      "km": 132
+    },
+    {
+      "from": "Addis Ababa",
+      "to": "Ambo",
+      "km": 115
+    },
+    {
+      "from": "Addis Ababa",
+      "to": "Jimma",
+      "km": 349
+    },
+    {
+      "from": "Addis Ababa",
+      "to": "Hawassa",
+      "km": 279
+    },
+    {
+      "from": "Addis Ababa",
+      "to": "Dire Dawa",
+      "km": 449
+    },
+    {
+      "from": "Addis Ababa",
+      "to": "Bahir Dar",
+      "km": 580
+    },
+    {
+      "from": "Adama",
+      "to": "Shashemene",
+      "km": 197
+    },
+    {
+      "from": "Adama",
+      "to": "Hawassa",
+      "km": 220
+    },
+    {
+      "from": "Ambo",
+      "to": "Jimma",
+      "km": 254
+    },
+    {
+      "from": "Debre Birhan",
+      "to": "Dessie",
+      "km": 267
+    },
+    {
+      "from": "Dessie",
+      "to": "Mekelle",
+      "km": 409
+    },
+    {
+      "from": "Bahir Dar",
+      "to": "Gondar",
+      "km": 168
+    },
+    {
+      "from": "Mekelle",
+      "to": "Adigrat",
+      "km": 115
+    },
+    {
+      "from": "Adigrat",
+      "to": "Axum",
+      "km": 126
+    }
+  ]
+}
