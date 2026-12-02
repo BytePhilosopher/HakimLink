@@ -6,7 +6,15 @@
 Owner: Zufan Fekadie
 """
 
-from structures.linked_list import DoublyLinkedList
+import os
+import sys
+
+if __package__ in (None, ""):
+    # Allow running this file directly (python hakimlink/cli.py) by putting
+    # the project root on sys.path so the `hakimlink` package resolves.
+    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from hakimlink.structures.linked_list import DoublyLinkedList
 
 
 MENU_TEXT = """
@@ -47,7 +55,11 @@ def run_cli(engine=None, activity_log=None):
 
     while True:
         print_menu()
-        choice = input("Select an option: ").strip()
+        try:
+            choice = input("Select an option: ").strip()
+        except (EOFError, KeyboardInterrupt):
+            print("\nGoodbye!")
+            break
 
         if choice == "0":
             print("Goodbye!")

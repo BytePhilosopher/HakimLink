@@ -30,8 +30,10 @@ git clone https://github.com/BytePhilosopher/HakimLink.git
 cd HakimLink
 pip install -r requirements.txt
 pytest                      # run the test suite
-python -m hakimlink.cli     # open the menu
+python main.py              # open the menu
 ```
+
+Run commands from the project root. The menu also opens with `python -m hakimlink.cli` or `python hakimlink/cli.py`. Press `0`, Ctrl+C or Ctrl+D to exit.
 
 In this version the menu's Reports option works. The other options wait for the matching engine.
 
@@ -52,6 +54,7 @@ hakimlink/
 data/                  Sample towns (15), doctors and requests
 tests/                 Unit tests, one file per component
 benchmarks/            Performance comparisons (planned)
+main.py                Entry point: starts the CLI
 ```
 
 ## How it works
@@ -111,6 +114,7 @@ log.add_head(event); log.remove_tail(); list(log)   # newest first
 - Reuse the existing modules. Don't duplicate a structure, loader or validation.
 - Use only the project's own data structures: no `heapq`, `collections` or third-party data-structure libraries.
 - Add tests in `tests/test_<component>.py`, covering empty structures, duplicate keys and boundary cases.
+- Import project modules by their full package path (`from hakimlink.structures.graph import ...`), not `from structures...`. The short form breaks `pytest`.
 
 ## Team
 
