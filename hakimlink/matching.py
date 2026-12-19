@@ -1,4 +1,4 @@
-"""Matching workflow that coordinates HakimLink's data structures."""
+"""Doctor matching workflow integrated with HakimLink's shared structures."""
 
 from __future__ import annotations
 
@@ -7,12 +7,12 @@ from math import inf
 from typing import Optional
 
 from hakimlink.models import Doctor, Request
-from hakimlink.structures import min_heap
+from hakimlink.structures import graph, min_heap
 
 
 @dataclass(frozen=True)
 class MatchResult:
-    """Outcome of processing a request; a suggestion is not a booking."""
+    """Outcome for a request. A suggested slot is not a confirmed booking."""
 
     request: Request
     doctor: Optional[Doctor] = None
@@ -30,22 +30,24 @@ class MatchResult:
 
 
 class MatchingEngine:
-    """Choose and book the best available doctor for the next queued request.
-
-    Heap items use ``(urgency, arrival_time, request_id, request)``. Urgency
-    follows the proposal: 0 is Emergency, 1 Urgent, and 2 Routine.
-    """
+    """Coordinate triage, specialty lookup, distance ranking, and booking."""
 
     def __init__(self, request_heap: list, specialty_trie, doctor_table,
-                 town_graph, activity_log=None) -> None:
+                 activity_log=None) -> None:
         self.request_heap = request_heap
         self.specialty_trie = specialty_trie
         self.doctor_table = doctor_table
-        self.town_graph = town_graph
         self.activity_log = activity_log
 
+    def submit_request(self, request: Request) -> None:
+        """Queue a request as (urgency, arrival, id, request)."""
+        priority = min_heap.request_priority(
+            request.urgency, request.arrival_time, request.request_id
+        )
+        min_heap.insert(self.request_heap, (*priority, request))
+
     def process_next_request(self) -> Optional[MatchResult]:
-        """Process one request; return ``None`` when the heap is empty."""
+        """Process the highest-priority request, or return None for an empty heap."""
         try:
             _urgency, _arrival_time, _request_id, request = min_heap.extract_min(
                 self.request_heap
@@ -60,14 +62,14 @@ class MatchingEngine:
                 reason="No doctor matches the requested specialty.",
             )
 
-        distances = self.town_graph.dijkstra(request.town)
+        distances = graph.dijkstra(request.town)
         candidates = []
         for license_number in candidate_ids:
             doctor = self.doctor_table.get(license_number)
             if doctor is None or not doctor.verified:
                 continue
             distance = distances.get(doctor.town, inf)
-            if distance == inf or doctor.schedule is None:
+            if distance == inf:
                 continue
             candidates.append((
                 distance,
@@ -119,19 +121,10 @@ class MatchingEngine:
             reason="All matching doctors are booked for the requested time.",
         )
 
-
-def submit_request(request_heap: list, request: Request) -> None:
-    """Add a request using the shared heap's urgency/arrival/request ordering."""
-    priority = min_heap.request_priority(
-        request.urgency, request.arrival_time, request.request_id
-    )
-    min_heap.insert(request_heap, (*priority, request))
-
-
-def rate_doctor(doctor_table, license_number: str, rating: int) -> float:
-    """Add a validated 1–5 star rating and return the updated average."""
-    doctor = doctor_table.get(license_number)
-    if doctor is None:
-        raise KeyError(f"No doctor registered with license {license_number!r}")
-    doctor.add_rating(rating)
-    return doctor.rating
+    def rate_doctor(self, license_number: str, stars: int) -> float:
+        """Record a 1–5 star rating and return the doctor's new average."""
+        doctor = self.doctor_table.get(license_number)
+        if doctor is None:
+            raise KeyError(f"No doctor registered with license {license_number!r}")
+        doctor.add_rating(stars)
+        return doctor.rating

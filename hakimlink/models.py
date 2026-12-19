@@ -1,58 +1,71 @@
-"""Core records shared by the matching workflow and application layers."""
+"""Shared Doctor and Request records used by the matching engine."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, List
+from typing import List
+
+from hakimlink.structures.interval_tree import IntervalTree
 
 
 @dataclass
 class Doctor:
-    """A doctor profile stored in the hash table."""
+    """Verified marketplace profile with a per-doctor interval schedule."""
 
     license_number: str
     name: str
     specialty: str
     town: str
     rate: float
+    languages: List[str] = field(default_factory=list)
     verified: bool = False
-    schedule: Any = None
+    schedule: IntervalTree = field(default_factory=IntervalTree)
+    rating: float = 0.0
+    rating_count: int = 0
     ratings: List[int] = field(default_factory=list)
 
     @property
-    def rating(self) -> float:
-        """Average star rating, or zero before the first rating."""
-        if not self.ratings:
-            return 0.0
-        return sum(self.ratings) / len(self.ratings)
+    def license(self) -> str:
+        """The JSON loader's public key is named ``license``."""
+        return self.license_number
 
-    def add_rating(self, rating: int) -> float:
-        """Record one 1–5 star rating and return the new average."""
-        if isinstance(rating, bool) or not isinstance(rating, int) or not 1 <= rating <= 5:
-            raise ValueError("rating must be an integer from 1 to 5")
-        self.ratings.append(rating)
+    def add_rating(self, stars: int) -> float:
+        """Add an integer 1–5 rating and update the running average."""
+        if isinstance(stars, bool) or not isinstance(stars, int) or not 1 <= stars <= 5:
+            raise ValueError("stars must be an integer from 1 to 5")
+
+        previous_count = self.rating_count
+        if previous_count == 0 and self.rating > 0:
+            # A profile loaded with an average but no individual history has
+            # at least that one existing rating represented by its average.
+            previous_count = 1
+        self.rating = ((self.rating * previous_count) + stars) / (previous_count + 1)
+        self.rating_count = previous_count + 1
+        self.ratings.append(stars)
         return self.rating
 
 
 @dataclass
 class Request:
-    """A patient or clinic request waiting in the priority heap.
-
-    Time values are numeric hours, such as 14.0 through 15.0. Urgency values
-    follow the proposal: 0 Emergency, 1 Urgent, 2 Routine.
-    """
+    """A service request; start/end and arrival_time are numeric hours."""
 
     request_id: str
     requester: str
     town: str
     specialty: str
     urgency: int
-    arrival_time: int
     start: float
     end: float
+    arrival_time: float = 0
 
     def __post_init__(self) -> None:
-        if self.urgency not in (0, 1, 2):
+        if isinstance(self.urgency, bool) or self.urgency not in (0, 1, 2):
             raise ValueError("urgency must be 0 (Emergency), 1 (Urgent), or 2 (Routine)")
-        if self.end <= self.start:
-            raise ValueError("request end must be later than request start")
+        for name in ("start", "end", "arrival_time"):
+            value = getattr(self, name)
+            if isinstance(value, bool) or not isinstance(value, (int, float)):
+                raise ValueError(f"{name} must be a number of hours")
+        if self.start < 0 or self.end <= self.start:
+            raise ValueError("require 0 <= start < end")
+        if self.arrival_time < 0:
+            raise ValueError("arrival_time must be non-negative")

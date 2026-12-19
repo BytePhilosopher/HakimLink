@@ -1,143 +1,69 @@
-"""Unit tests for the matching workflow using small structure doubles."""
-
-from math import inf
+"""Matching tests using the real heap, trie, hash table, graph and schedules."""
 
 import pytest
 
-from hakimlink.matching import MatchingEngine, rate_doctor, submit_request
+from hakimlink.matching import MatchingEngine
 from hakimlink.models import Doctor, Request
+from hakimlink.structures.hash_table import HashTable
+from hakimlink.structures.interval_tree import IntervalTree
 from hakimlink.structures import min_heap
+from hakimlink.structures.trie import Trie
 
 
-class Schedule:
-    def __init__(self, bookings=()):
-        self.bookings = list(bookings)
-
-    def overlaps(self, start, end):
-        return any(start < booked_end and booked_start < end
-                   for booked_start, booked_end in self.bookings)
-
-    def insert(self, start, end):
-        if self.overlaps(start, end):
-            raise AssertionError("overlapping booking inserted")
-        self.bookings.append((start, end))
-
-    def next_free_slot(self, after, duration):
-        candidate = after
-        for start, end in sorted(self.bookings):
-            if candidate + duration <= start:
-                break
-            if candidate < end and candidate + duration > start:
-                candidate = end
-        return candidate
-
-
-class Trie:
-    def __init__(self, specialty_ids):
-        self.specialty_ids = specialty_ids
-
-    def search_exact(self, specialty):
-        return self.specialty_ids.get(specialty, [])
-
-
-class DoctorTable:
-    def __init__(self, doctors):
-        self.doctors = {doctor.license_number: doctor for doctor in doctors}
-
-    def get(self, license_number):
-        return self.doctors.get(license_number)
-
-
-class Graph:
-    def __init__(self, distances):
-        self.distances = distances
-        self.sources = []
-
-    def dijkstra(self, source):
-        self.sources.append(source)
-        return self.distances
-
-
-class ActivityLog:
-    def __init__(self):
-        self.events = []
-
-    def add_head(self, event):
-        self.events.insert(0, event)
-
-
-@pytest.fixture
-def heap_api(monkeypatch):
-    """Provide the specified list-based heap API without owning its code."""
-
-    def request_priority(urgency, arrival_time, request_id):
-        return urgency, arrival_time, request_id
-
-    def insert(heap, item):
-        heap.append(item)
-
-    def extract_min(heap):
-        if not heap:
-            raise IndexError("extract_min from empty heap")
-        index = min(range(len(heap)), key=heap.__getitem__)
-        return heap.pop(index)
-
-    monkeypatch.setattr(min_heap, "request_priority", request_priority, raising=False)
-    monkeypatch.setattr(min_heap, "insert", insert, raising=False)
-    monkeypatch.setattr(min_heap, "extract_min", extract_min, raising=False)
-
-
-def make_request(request_id="r1", urgency=0, town="Bishoftu",
-                 specialty="Pediatrics", start=14.0, end=15.0,
-                 arrival_time=1):
-    return Request(request_id, "Patient", town, specialty, urgency,
-                   arrival_time, start, end)
-
-
-def make_doctor(license_number, town, distance, rating=0, verified=True,
-                bookings=(), rate=600):
-    doctor = Doctor(license_number, "Dr. " + license_number, "Pediatrics",
-                    town, rate, verified, Schedule(bookings))
-    doctor.ratings = ([int(rating)] if rating else [])
-    return doctor, distance
-
-
-def make_engine(request, doctors, specialty_ids=None, distances=None,
-                activity_log=None):
-    heap = []
-    # The fixture patches the heap API; this helper is called only after it.
-    submit_request(heap, request)
-    by_town = {doctor.town: distance for doctor, distance in
-               ((doctor, distance) for doctor, distance in doctors)}
-    if distances is not None:
-        by_town = distances
-    trie_ids = specialty_ids or {
-        request.specialty: [doctor.license_number for doctor, _ in doctors]
-    }
-    engine = MatchingEngine(
-        heap,
-        Trie(trie_ids),
-        DoctorTable([doctor for doctor, _ in doctors]),
-        Graph(by_town),
-        activity_log,
+def make_request(request_id="REQ-1", urgency=0, town="Bishoftu",
+                 specialty="Pediatrics", start=14, end=15, arrival_time=1):
+    return Request(
+        request_id=request_id,
+        requester="Patient",
+        town=town,
+        specialty=specialty,
+        urgency=urgency,
+        start=start,
+        end=end,
+        arrival_time=arrival_time,
     )
-    return engine, heap
 
 
-def test_empty_heap_returns_none(heap_api):
-    engine = MatchingEngine([], Trie({}), DoctorTable([]), Graph({}))
+def make_doctor(license_number, town, *, rating=0, verified=True,
+                bookings=(), rate=600, specialty="Pediatrics"):
+    schedule = IntervalTree()
+    for start, end in bookings:
+        schedule.insert(start, end)
+    return Doctor(
+        license_number=license_number,
+        name=f"Dr. {license_number}",
+        specialty=specialty,
+        town=town,
+        rate=rate,
+        verified=verified,
+        schedule=schedule,
+        rating=rating,
+    )
+
+
+def make_engine(requests, doctors, activity_log=None):
+    heap = min_heap.create_heap()
+    trie = Trie()
+    table = HashTable()
+    for doctor in doctors:
+        assert table.register(doctor.license_number, doctor)
+        trie.insert(doctor.specialty, doctor.license_number)
+    engine = MatchingEngine(heap, trie, table, activity_log)
+    for request in requests:
+        engine.submit_request(request)
+    return engine, heap, table
+
+
+def test_empty_request_heap_returns_none():
+    engine, _, _ = make_engine([], [])
     assert engine.process_next_request() is None
 
 
-def test_submit_and_process_serves_emergency_before_routine(heap_api):
-    routine = make_request("routine", urgency=2)
-    emergency = make_request("emergency", urgency=0)
-    heap = []
-    submit_request(heap, routine)
-    submit_request(heap, emergency)
-    doctor, distance = make_doctor("MOH-1", "Bishoftu", 0)
-    engine = MatchingEngine(heap, Trie({"Pediatrics": ["MOH-1"]}),
-                            DoctorTable([doctor]), Graph({"Bishoftu": distance}))
+def test_emergency_is_processed_before_routine(town_graph):
+    doctor = make_doctor("MOH-1", "Bishoftu")
+    routine = make_request("routine", urgency=2, start=9, end=10)
+    emergency = make_request("emergency", urgency=0, start=11, end=12)
+    engine, _, _ = make_engine([routine, emergency], [doctor])
 
     result = engine.process_next_request()
 
@@ -145,80 +71,88 @@ def test_submit_and_process_serves_emergency_before_routine(heap_api):
     assert result.matched
 
 
-def test_no_doctor_with_requested_specialty(heap_api):
-    engine, _ = make_engine(make_request(), [], specialty_ids={"Pediatrics": []})
+def test_no_doctor_with_requested_specialty(town_graph):
+    doctor = make_doctor("MOH-1", "Bishoftu", specialty="Cardiology")
+    engine, _, _ = make_engine([make_request()], [doctor])
+
     result = engine.process_next_request()
+
     assert not result.matched
     assert "specialty" in result.reason
 
 
-def test_unreachable_town_is_excluded(heap_api):
-    doctor, _ = make_doctor("MOH-1", "Gondar", inf)
-    engine, _ = make_engine(make_request(), [(doctor, inf)])
+def test_unreachable_doctor_is_not_selected(town_graph):
+    doctor = make_doctor("MOH-1", "Unconnected Town")
+    engine, _, _ = make_engine([make_request()], [doctor])
+
     result = engine.process_next_request()
+
     assert not result.matched
     assert "reachable" in result.reason
 
 
-def test_nearest_busy_doctor_is_skipped_and_next_is_booked(heap_api):
-    nearest, _ = make_doctor("MOH-1", "Adama", 10, bookings=[(14, 15)])
-    next_nearest, _ = make_doctor("MOH-2", "Bishoftu", 20)
-    engine, _ = make_engine(make_request(), [(nearest, 10), (next_nearest, 20)])
+def test_nearest_busy_doctor_is_skipped_and_next_is_booked(town_graph):
+    nearest = make_doctor("MOH-1", "Bishoftu", bookings=[(14, 15)])
+    next_nearest = make_doctor("MOH-2", "Addis Ababa")
+    engine, _, _ = make_engine([make_request()], [nearest, next_nearest])
 
     result = engine.process_next_request()
 
     assert result.doctor is next_nearest
-    assert result.distance_km == 20
-    assert next_nearest.schedule.bookings == [(14.0, 15.0)]
+    assert result.distance_km == 52
+    assert next_nearest.schedule.in_order() == [(14, 15)]
 
 
-def test_distance_then_rating_then_license_breaks_ties(heap_api):
-    farther_high_rating, _ = make_doctor("MOH-0", "Hawassa", 25, rating=5)
-    license_later, _ = make_doctor("MOH-2", "Adama", 10, rating=4)
-    rating_lower, _ = make_doctor("MOH-3", "Adama", 10, rating=3)
-    license_first, _ = make_doctor("MOH-1", "Adama", 10, rating=4)
-    engine, _ = make_engine(make_request(), [
-        (farther_high_rating, 25), (license_later, 10),
-        (rating_lower, 10), (license_first, 10),
-    ])
+def test_ranking_uses_distance_then_rating_then_license(town_graph):
+    nearest_lower_rating = make_doctor("MOH-1", "Bishoftu", rating=4.0)
+    nearest_rating_tie_late_id = make_doctor("MOH-3", "Bishoftu", rating=4.8)
+    nearest_rating_tie_early_id = make_doctor("MOH-2", "Bishoftu", rating=4.8)
+    farther_high_rating = make_doctor("MOH-0", "Addis Ababa", rating=5.0)
+    engine, _, _ = make_engine(
+        [make_request()],
+        [nearest_lower_rating, nearest_rating_tie_late_id,
+         nearest_rating_tie_early_id, farther_high_rating],
+    )
 
     result = engine.process_next_request()
 
-    assert result.doctor is license_first
+    assert result.doctor is nearest_rating_tie_early_id
 
 
-def test_everyone_busy_suggests_slot_with_correct_duration(heap_api):
-    doctor, _ = make_doctor("MOH-1", "Adama", 10,
-                            bookings=[(14, 15), (16, 17)])
-    engine, _ = make_engine(make_request(), [(doctor, 10)])
+def test_all_busy_suggests_free_slot_using_duration(town_graph):
+    doctor = make_doctor(
+        "MOH-1", "Bishoftu", bookings=[(14, 15), (16, 17)]
+    )
+    engine, _, _ = make_engine([make_request()], [doctor])
 
     result = engine.process_next_request()
 
     assert not result.matched
     assert result.suggested_doctor is doctor
     assert result.alternative_slot == 15
-    assert doctor.schedule.bookings == [(14, 15), (16, 17)]
+    assert doctor.schedule.in_order() == [(14, 15), (16, 17)]
 
 
-def test_fee_uses_numeric_interval_duration_and_logs_booking(heap_api):
-    doctor, _ = make_doctor("MOH-1", "Adama", 10, rate=600)
-    request = make_request(start=14, end=16)
-    log = ActivityLog()
-    engine, _ = make_engine(request, [(doctor, 10)], activity_log=log)
+def test_fee_uses_numeric_duration_and_success_is_logged(town_graph, activity_log):
+    doctor = make_doctor("MOH-1", "Bishoftu", rate=600)
+    engine, _, _ = make_engine(
+        [make_request(start=14, end=16)], [doctor], activity_log
+    )
 
     result = engine.process_next_request()
 
     assert result.fee_etb == 1200
-    assert len(log.events) == 1
-    assert log.events[0]["doctor"] is doctor
+    assert len(activity_log) == 1
+    assert next(iter(activity_log))["doctor"] is doctor
 
 
-def test_rate_doctor_updates_average_and_validates_range():
-    doctor = Doctor("MOH-1", "Dr. One", "Pediatrics", "Adama", 600)
-    table = DoctorTable([doctor])
-    assert rate_doctor(table, "MOH-1", 5) == 5
-    assert rate_doctor(table, "MOH-1", 3) == 4
+def test_rate_doctor_updates_average_and_validates_license_and_stars(town_graph):
+    doctor = make_doctor("MOH-1", "Bishoftu")
+    engine, _, _ = make_engine([], [doctor])
+
+    assert engine.rate_doctor("MOH-1", 5) == 5
+    assert engine.rate_doctor("MOH-1", 3) == 4
     with pytest.raises(ValueError):
-        rate_doctor(table, "MOH-1", 6)
+        engine.rate_doctor("MOH-1", 6)
     with pytest.raises(KeyError):
-        rate_doctor(table, "missing", 4)
+        engine.rate_doctor("missing", 4)

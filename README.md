@@ -9,7 +9,7 @@ It is the course project for **CoSc 2092 Data Structures and Algorithms**, Secti
 | Component | Data structure | Status |
 |---|---|---|
 | Doctor registry | Hash Table (separate chaining, rehashing) | Done |
-| Road network and distances | Weighted Graph + Dijkstra | Done; tests pending |
+| Road network and distances | Weighted Graph + Dijkstra | Done |
 | Request triage | Min-Heap priority queue | Done |
 | Name and specialty search | Trie | Done |
 | Doctor schedules | AVL Interval Tree | Done |
@@ -19,7 +19,7 @@ It is the course project for **CoSc 2092 Data Structures and Algorithms**, Secti
 | Matching engine | Combines all six structures | In review (PR #2) |
 | Benchmarks against naive versions | — | Planned |
 
-74 unit tests pass on `main`.
+112 unit tests pass on `main`.
 
 ## Getting started
 
