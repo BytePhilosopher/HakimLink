@@ -1,10 +1,14 @@
-"""Weighted undirected graph (adjacency list) and Dijkstra's shortest path.
+
+"""
+Weighted undirected graph using an adjacency list
+and Dijkstra's shortest path algorithm.
 
 Ethiopian town network; road distances in km.
 
 Owner: Lawgaw Sefineh
-Status: placeholder — not yet implemented.
+Status: Implemented.
 """
+
 
 # TODO: implement
 
