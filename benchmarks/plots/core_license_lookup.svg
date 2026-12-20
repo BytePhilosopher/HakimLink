@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="400" viewBox="0 0 640 400" font-family="Helvetica, Arial, sans-serif" role="img" aria-label="License lookup: HashTable vs list">
+<rect width="640" height="400" fill="#ffffff"/>
+<text x="72" y="26" font-size="15" font-weight="600" fill="#191919">License lookup: HashTable vs list</text>
+<line x1="72" x2="576" y1="274.6" y2="274.6" stroke="#e6e6e6" stroke-width="1"/>
+<text x="64" y="278.6" font-size="11" text-anchor="end" fill="#666666">10</text>
+<line x1="72" x2="576" y1="200.6" y2="200.6" stroke="#e6e6e6" stroke-width="1"/>
+<text x="64" y="204.6" font-size="11" text-anchor="end" fill="#666666">100</text>
+<line x1="72" x2="576" y1="126.7" y2="126.7" stroke="#e6e6e6" stroke-width="1"/>
+<text x="64" y="130.7" font-size="11" text-anchor="end" fill="#666666">1,000</text>
+<text x="72.0" y="362" font-size="11" text-anchor="middle" fill="#666666">100</text>
+<text x="202.5" y="362" font-size="11" text-anchor="middle" fill="#666666">500</text>
+<text x="258.7" y="362" font-size="11" text-anchor="middle" fill="#666666">1,000</text>
+<text x="389.3" y="362" font-size="11" text-anchor="middle" fill="#666666">5,000</text>
+<text x="445.5" y="362" font-size="11" text-anchor="middle" fill="#666666">10,000</text>
+<text x="576.0" y="362" font-size="11" text-anchor="middle" fill="#666666">50,000</text>
+<line x1="72" x2="576" y1="344" y2="344" stroke="#666666" stroke-width="1"/>
+<text x="324.0" y="386" font-size="12" text-anchor="middle" fill="#666666">n (log scale)</text>
+<text transform="translate(18 207.0) rotate(-90)" font-size="12" text-anchor="middle" fill="#666666">time (ms) (log scale)</text>
+<line x1="72" x2="90" y1="48" y2="48" stroke="#257de0" stroke-width="2"/>
+<circle cx="81" cy="48" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<text x="96" y="52" font-size="12" fill="#191919">HashTable</text>
+<line x1="175" x2="193" y1="48" y2="48" stroke="#f47230" stroke-width="2"/>
+<circle cx="184" cy="48" r="4" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
+<text x="199" y="52" font-size="12" fill="#191919">Naive list</text>
+<polyline points="72.0,331.0 202.5,324.6 258.7,323.2 389.3,320.1 445.5,314.5 576.0,291.2" fill="none" stroke="#257de0" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="72.0" cy="331.0" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>HashTable: 100 -> 1.72</title></circle>
+<circle cx="202.5" cy="324.6" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>HashTable: 500 -> 2.1</title></circle>
+<circle cx="258.7" cy="323.2" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>HashTable: 1,000 -> 2.2</title></circle>
+<circle cx="389.3" cy="320.1" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>HashTable: 5,000 -> 2.42</title></circle>
+<circle cx="445.5" cy="314.5" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>HashTable: 10,000 -> 2.88</title></circle>
+<circle cx="576.0" cy="291.2" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>HashTable: 50,000 -> 5.96</title></circle>
+<text x="584.0" y="295.2" font-size="11" fill="#191919">5.96</text>
+<polyline points="72.0,312.1 202.5,255.8 258.7,222.4 389.3,181.9 445.5,148.8 576.0,83.0" fill="none" stroke="#f47230" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="72.0" cy="312.1" r="4" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>Naive list: 100 -> 3.1</title></circle>
+<circle cx="202.5" cy="255.8" r="4" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>Naive list: 500 -> 17.9</title></circle>
+<circle cx="258.7" cy="222.4" r="4" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>Naive list: 1,000 -> 50.8</title></circle>
+<circle cx="389.3" cy="181.9" r="4" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>Naive list: 5,000 -> 179</title></circle>
+<circle cx="445.5" cy="148.8" r="4" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>Naive list: 10,000 -> 503</title></circle>
+<circle cx="576.0" cy="83.0" r="4" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>Naive list: 50,000 -> 3.91e+03</title></circle>
+<text x="584.0" y="87.0" font-size="11" fill="#191919">3.91e+03</text>
+</svg>

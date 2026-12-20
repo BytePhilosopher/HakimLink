@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="400" viewBox="0 0 640 400" font-family="Helvetica, Arial, sans-serif" role="img" aria-label="Trie: cost grows with the number of results k">
+<rect width="640" height="400" fill="#ffffff"/>
+<text x="72" y="26" font-size="15" font-weight="600" fill="#191919">Trie: cost grows with the number of results k</text>
+<line x1="72" x2="576" y1="317.7" y2="317.7" stroke="#e6e6e6" stroke-width="1"/>
+<text x="64" y="321.7" font-size="11" text-anchor="end" fill="#666666">1</text>
+<line x1="72" x2="576" y1="251.0" y2="251.0" stroke="#e6e6e6" stroke-width="1"/>
+<text x="64" y="255.0" font-size="11" text-anchor="end" fill="#666666">10</text>
+<line x1="72" x2="576" y1="184.4" y2="184.4" stroke="#e6e6e6" stroke-width="1"/>
+<text x="64" y="188.4" font-size="11" text-anchor="end" fill="#666666">100</text>
+<line x1="72" x2="576" y1="117.7" y2="117.7" stroke="#e6e6e6" stroke-width="1"/>
+<text x="64" y="121.7" font-size="11" text-anchor="end" fill="#666666">1,000</text>
+<text x="72.0" y="362" font-size="11" text-anchor="middle" fill="#666666">1</text>
+<text x="198.0" y="362" font-size="11" text-anchor="middle" fill="#666666">10</text>
+<text x="324.0" y="362" font-size="11" text-anchor="middle" fill="#666666">100</text>
+<text x="450.0" y="362" font-size="11" text-anchor="middle" fill="#666666">1,000</text>
+<text x="576.0" y="362" font-size="11" text-anchor="middle" fill="#666666">10,000</text>
+<line x1="72" x2="576" y1="344" y2="344" stroke="#666666" stroke-width="1"/>
+<text x="324.0" y="386" font-size="12" text-anchor="middle" fill="#666666">results k (log scale)</text>
+<text transform="translate(18 207.0) rotate(-90)" font-size="12" text-anchor="middle" fill="#666666">time (ms) (log scale)</text>
+<line x1="72" x2="90" y1="48" y2="48" stroke="#257de0" stroke-width="2"/>
+<circle cx="81" cy="48" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<text x="96" y="52" font-size="12" fill="#191919">Trie</text>
+<line x1="140" x2="158" y1="48" y2="48" stroke="#f47230" stroke-width="2"/>
+<circle cx="149" cy="48" r="4" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
+<text x="164" y="52" font-size="12" fill="#191919">Naive list</text>
+<polyline points="72.0,332.3 198.0,287.5 324.0,224.4 450.0,146.4 576.0,81.7" fill="none" stroke="#257de0" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="72.0" cy="332.3" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>Trie: 1 -> 0.604</title></circle>
+<circle cx="198.0" cy="287.5" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>Trie: 10 -> 2.83</title></circle>
+<circle cx="324.0" cy="224.4" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>Trie: 100 -> 25.1</title></circle>
+<circle cx="450.0" cy="146.4" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>Trie: 1,000 -> 371</title></circle>
+<circle cx="576.0" cy="81.7" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>Trie: 10,000 -> 3.47e+03</title></circle>
+<text x="584.0" y="85.7" font-size="11" fill="#191919">3.47e+03</text>
+<polyline points="72.0,204.3 198.0,206.4 324.0,200.2 450.0,174.2 576.0,112.2" fill="none" stroke="#f47230" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="72.0" cy="204.3" r="4" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>Naive list: 1 -> 50.3</title></circle>
+<circle cx="198.0" cy="206.4" r="4" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>Naive list: 10 -> 46.8</title></circle>
+<circle cx="324.0" cy="200.2" r="4" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>Naive list: 100 -> 57.9</title></circle>
+<circle cx="450.0" cy="174.2" r="4" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>Naive list: 1,000 -> 142</title></circle>
+<circle cx="576.0" cy="112.2" r="4" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>Naive list: 10,000 -> 1.21e+03</title></circle>
+<text x="584.0" y="116.2" font-size="11" fill="#191919">1.21e+03</text>
+</svg>

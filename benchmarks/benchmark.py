@@ -419,6 +419,25 @@ SECTIONS = {
 }
 
 
+def machine_description():
+    """CPU name if the OS can tell us, else the architecture."""
+    import subprocess
+    cpu = ""
+    try:
+        if platform.system() == "Darwin":
+            cpu = subprocess.run(["sysctl", "-n", "machdep.cpu.brand_string"],
+                                 capture_output=True, text=True, timeout=5).stdout.strip()
+        elif platform.system() == "Linux":
+            with open("/proc/cpuinfo", encoding="utf-8") as f:
+                for line in f:
+                    if line.startswith("model name"):
+                        cpu = line.split(":", 1)[1].strip()
+                        break
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return f"{cpu or platform.processor() or platform.machine()}, {platform.system()}, Python {platform.python_version()}"
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Benchmark HakimLink structures vs naive baselines.")
     parser.add_argument("--sizes", type=int, nargs="+", default=None,
@@ -436,8 +455,7 @@ def main(argv=None):
     report = Report(args.plots)
     report.add(
         "# HakimLink benchmark results", "",
-        f"Median of {args.repeats} runs, times in milliseconds. Machine: {platform.processor() or platform.machine()}, "
-        f"{platform.system()}, Python {platform.python_version()}. "
+        f"Median of {args.repeats} runs, times in milliseconds. Machine: {machine_description()}. "
         "Regenerate with `python -m benchmarks.benchmark --markdown benchmarks/results.md --plots benchmarks/plots`.", "",
         "The charts use log–log axes: a straight line with slope 1 is O(n), slope 2 is O(n²), flat is O(1).", "",
     )

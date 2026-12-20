@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="400" viewBox="0 0 640 400" font-family="Helvetica, Arial, sans-serif" role="img" aria-label="Hash Table: time per put stays flat">
+<rect width="640" height="400" fill="#ffffff"/>
+<text x="72" y="26" font-size="15" font-weight="600" fill="#191919">Hash Table: time per put stays flat</text>
+<line x1="72" x2="576" y1="206.7" y2="206.7" stroke="#e6e6e6" stroke-width="1"/>
+<text x="64" y="210.7" font-size="11" text-anchor="end" fill="#666666">10</text>
+<text x="72.0" y="362" font-size="11" text-anchor="middle" fill="#666666">100</text>
+<text x="240.0" y="362" font-size="11" text-anchor="middle" fill="#666666">1,000</text>
+<text x="408.0" y="362" font-size="11" text-anchor="middle" fill="#666666">10,000</text>
+<text x="525.4" y="362" font-size="11" text-anchor="middle" fill="#666666">50,000</text>
+<text x="576.0" y="362" font-size="11" text-anchor="middle" fill="#666666">100,000</text>
+<line x1="72" x2="576" y1="344" y2="344" stroke="#666666" stroke-width="1"/>
+<text x="324.0" y="386" font-size="12" text-anchor="middle" fill="#666666">n (log scale)</text>
+<text transform="translate(18 207.0) rotate(-90)" font-size="12" text-anchor="middle" fill="#666666">µs per put (log scale)</text>
+<line x1="72" x2="90" y1="48" y2="48" stroke="#257de0" stroke-width="2"/>
+<circle cx="81" cy="48" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<text x="96" y="52" font-size="12" fill="#191919">µs per put</text>
+<polyline points="72.0,227.7 240.0,207.8 408.0,244.2 525.4,169.8 576.0,217.7" fill="none" stroke="#257de0" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="72.0" cy="227.7" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>µs per put: 100 -> 9.18</title></circle>
+<circle cx="240.0" cy="207.8" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>µs per put: 1,000 -> 9.96</title></circle>
+<circle cx="408.0" cy="244.2" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>µs per put: 10,000 -> 8.59</title></circle>
+<circle cx="525.4" cy="169.8" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>µs per put: 50,000 -> 11.6</title></circle>
+<circle cx="576.0" cy="217.7" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>µs per put: 100,000 -> 9.56</title></circle>
+<text x="584.0" y="221.7" font-size="11" fill="#191919">9.56</text>
+</svg>
