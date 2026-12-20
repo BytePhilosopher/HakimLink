@@ -104,6 +104,30 @@ class HashTable:
                 self._buckets[index] = node
                 node = next_node
 
+
+    def stats(self):
+        """Return capacity, load factor, longest chain and average chain length."""
+        longest = 0
+        used_buckets = 0
+        for head in self._buckets:
+            length = 0
+            node = head
+            while node is not None:
+                length += 1
+                node = node.next
+            if length > 0:
+                used_buckets += 1
+            if length > longest:
+                longest = length
+
+        return {
+            "capacity": self._capacity,
+            "size": self._size,
+            "load_factor": self._size / self._capacity,
+            "longest_chain": longest,
+            "avg_chain_length": self._size / used_buckets if used_buckets else 0,
+        }
+    
     def register(self, key, value):
         """Add a new entry only if the key is new. Return False if it already exists."""
         if self.contains(key):

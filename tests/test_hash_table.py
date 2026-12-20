@@ -60,3 +60,15 @@ def test_update_existing_key():
 def test_invalid_capacity():
     with pytest.raises(ValueError):
         HashTable(0)
+
+def test_stats():
+    h = HashTable(8)
+    h.put("A", 1)
+    h.put("I", 2)   # same bucket as "A"
+    h.put("B", 3)
+    s = h.stats()
+    assert s["capacity"] == 8
+    assert s["size"] == 3
+    assert s["load_factor"] == 3 / 8
+    assert s["longest_chain"] == 2
+    assert s["avg_chain_length"] == 1.5
