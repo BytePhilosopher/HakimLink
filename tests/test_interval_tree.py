@@ -3,6 +3,9 @@
 Owner: Simretemedhn Sisay
 """
 
+import math
+import random
+
 import pytest
 
 from hakimlink.structures.interval_tree import IntervalTree
@@ -305,3 +308,121 @@ def test_next_free_slot_invalid_duration():
         tree.next_free_slot(9, 0)
     with pytest.raises(ValueError):
         tree.next_free_slot(9, -1)
+
+
+# ---------------- cancellation and rebooking ----------------
+
+def test_cancel_middle_booking_then_rebook_overlapping_slot():
+    tree = build([(9, 10), (10, 11), (11, 12)])
+    assert tree.overlaps(10, 11) is True          # slot is taken
+    assert tree.delete(10, 11) is True            # cancel it
+    assert tree.overlaps(10, 11) is False         # now free again
+    assert tree.overlaps(9, 10) is True           # neighbours untouched
+    assert tree.overlaps(11, 12) is True
+    # a different-length booking can now use the freed gap
+    assert tree.insert(10, 11) is True
+    check(tree.root)
+    assert tree.in_order() == [(9, 10), (10, 11), (11, 12)]
+
+
+def test_cancel_frees_space_for_next_free_slot():
+    tree = build([(9, 10), (10, 11), (11, 12)])
+    assert tree.next_free_slot(9, 1) == 12
+    tree.delete(10, 11)
+    assert tree.next_free_slot(9, 1) == 10         # the cancelled hour is offered
+    assert tree.next_free_slot(9, 2) == 12         # gap is only 1 hour wide
+
+
+def test_cancel_long_booking_frees_everything_it_covered():
+    tree = build([(8, 20), (10, 11)])
+    assert tree.overlaps(12, 13) is True
+    tree.delete(8, 20)
+    assert tree.overlaps(12, 13) is False
+    assert tree.overlaps(10, 11) is True           # the short one is still there
+    check(tree.root)
+
+
+def test_cancel_wrong_end_does_not_free_slot():
+    tree = build([(9, 11)])
+    assert tree.delete(9, 10) is False             # not the stored interval
+    assert tree.overlaps(9, 10) is True
+    assert len(tree) == 1
+
+
+def test_double_cancel_returns_false():
+    tree = build([(9, 10)])
+    assert tree.delete(9, 10) is True
+    assert tree.delete(9, 10) is False
+    assert len(tree) == 0
+
+
+def test_repeated_cancel_and_rebook_cycles():
+    tree = build([(i, i + 1) for i in range(20)])
+    for _ in range(50):
+        for i in (3, 7, 11, 19):
+            assert tree.delete(i, i + 1) is True
+            assert tree.overlaps(i, i + 1) is False
+        for i in (3, 7, 11, 19):
+            assert tree.insert(i, i + 1) is True
+            assert tree.overlaps(i, i + 1) is True
+        check(tree.root)
+    assert len(tree) == 20
+    assert tree.in_order() == [(i, i + 1) for i in range(20)]
+
+
+def test_rebook_into_cancelled_slot_blocks_next_free_slot_again():
+    tree = build([(9, 10), (10, 11)])
+    tree.delete(9, 10)
+    assert tree.next_free_slot(9, 1) == 9
+    tree.insert(9, 10)
+    assert tree.next_free_slot(9, 1) == 11
+
+
+# ---------------- AVL height bound ----------------
+
+def avl_bound(n):
+    """Largest possible height of an AVL tree with n nodes: 1.44 log2(n + 2)."""
+    return 1.44 * math.log2(n + 2)
+
+
+def test_height_bound_after_10000_random_inserts_and_deletes():
+    rng = random.Random(2026)
+    tree = IntervalTree()
+    stored = []
+    ops = 0
+    while ops < 10_000:
+        # roughly 60% inserts, 40% deletes, so the tree grows and churns
+        if not stored or rng.random() < 0.6:
+            start = rng.randint(0, 100_000)
+            end = start + rng.randint(1, 50)
+            if tree.insert(start, end):
+                stored.append((start, end))
+        else:
+            interval = stored.pop(rng.randrange(len(stored)))
+            assert tree.delete(*interval) is True
+        ops += 1
+        if tree.root is not None:
+            assert tree.root.height <= avl_bound(len(tree)), (
+                f"height {tree.root.height} too big for n={len(tree)}"
+            )
+    assert len(tree) == len(stored)
+    check(tree.root)                      # balance, heights and max_end all valid
+    assert sorted(stored) == tree.in_order()
+
+
+def test_height_bound_sorted_inserts_n_10000():
+    tree = IntervalTree()
+    for i in range(10_000):
+        tree.insert(i, i + 1)
+    assert tree.root.height <= avl_bound(10_000)
+    assert tree.root.height >= math.log2(10_000)   # can't be shorter than a perfect tree
+
+
+def test_height_stays_small_after_deleting_most_nodes():
+    tree = build([(i, i + 1) for i in range(2_000)])
+    for i in range(0, 2_000, 1):
+        if i % 10 != 0:
+            tree.delete(i, i + 1)
+    assert len(tree) == 200
+    assert tree.root.height <= avl_bound(200)
+    check(tree.root)
