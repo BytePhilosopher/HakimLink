@@ -177,7 +177,7 @@ Log–log slope: trie **0.96**, naive **0.32** (0 = constant, 1 = linear, 2 = qu
 
 ## B5. Interval Tree: free-slot worst case and height (Simretemedhn)
 
-Full write-up: `doc/interval_tree_report.md`.
+Discussion: `doc/phase3_report.md`, section 4.5.
 
 | n bookings | next_free_slot, fully booked (ms) | ms / (n log₂ n) × 10⁶ |
 |---:|---:|---:|

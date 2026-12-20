@@ -12,9 +12,7 @@
 | Deliverable | Where |
 |---|---|
 | Working prototype | `python main.py` (all menu options, options 8–9 added for update and rating) |
-| Test results | [test_summary.md](test_summary.md), full output in [test_results.txt](test_results.txt) |
-| Complexity and performance report | [phase3_report.md](phase3_report.md), numbers in [../benchmarks/results.md](../benchmarks/results.md), charts in `benchmarks/plots/` |
-| Per-component write-ups | [interval_tree_report.md](interval_tree_report.md), [dijkstra_report.md](dijkstra_report.md), [matching_engine_presentation.md](matching_engine_presentation.md) |
+| Test results, complexity analysis and performance report | One report: [phase3_report.md](phase3_report.md). Raw test output in [test_results.txt](test_results.txt); raw benchmark tables in [../benchmarks/results.md](../benchmarks/results.md); charts in `benchmarks/plots/` |
 
 Before the presentation, everyone should re-run `python -m benchmarks.benchmark --markdown benchmarks/results.md --plots benchmarks/plots` on the laptop used for the demo, so the numbers on the slides come from that machine.
 

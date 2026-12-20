@@ -20,7 +20,7 @@ It is the course project for **CoSc 2092 Data Structures and Algorithms**, Secti
 | Naive baselines, sample-data generator, shared test fixtures | — | Done |
 | Benchmarks and complexity report | — | Done ([results](benchmarks/results.md), [report](doc/phase3_report.md)) |
 
-203 tests pass (`pytest`), including end-to-end matching runs on the sample data and on 1,000 generated doctors. See [doc/test_summary.md](doc/test_summary.md).
+203 tests pass (`pytest`), including end-to-end matching runs on the sample data and on 1,000 generated doctors. Test results and the performance analysis are in [doc/phase3_report.md](doc/phase3_report.md).
 
 ## Getting started
 
@@ -61,7 +61,7 @@ data/                  Sample towns (15), doctors (100), requests (50); generate
 tests/                 Unit tests, one file per component; shared fixtures in conftest.py
 benchmarks/            benchmark.py runs every experiment; bench_<component>.py per owner;
                        results.md and plots/ hold the latest results
-doc/                   Phase 3 report, test summary, per-component reports, presentation notes
+doc/                   Phase 3 report (single report: tests + complexity + performance), test output, task list, matching presentation notes
 main.py                Entry point: starts the CLI
 ```
 

@@ -314,7 +314,7 @@ def section_trie(report, quick, repeats):
 def section_interval_tree(report, quick, repeats):
     sizes = [100, 1000] if quick else bench_interval_tree.DEFAULT_SIZES
     report.add("## B5. Interval Tree: free-slot worst case and height (Simretemedhn)", "",
-               "Full write-up: `doc/interval_tree_report.md`.", "")
+               "Discussion: `doc/phase3_report.md`, section 4.5.", "")
     free = bench_interval_tree.run_free_slot(sizes, repeats)
     report.add("| n bookings | next_free_slot, fully booked (ms) | ms / (n log₂ n) × 10⁶ |", "|---:|---:|---:|")
     for n, ms in free.items():
