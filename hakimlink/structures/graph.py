@@ -131,17 +131,23 @@ def neighbors(town):
     return list(graph.get(town))
 
 
-# 5. Load towns and roads from JSON
-def load_graph(path):
+# 5. Remove every town and road
+def clear():
 
     global graph, towns
+
+    graph = HashTable()
+    towns = []
+
+
+# 6. Load towns and roads from JSON
+def load_graph(path):
 
     with open(path, "r", encoding="utf-8") as file:
         data = json.load(file)
 
     # Start with an empty graph
-    graph = HashTable()
-    towns = []
+    clear()
 
     # Add all towns first
     for town in data["towns"]:
@@ -158,7 +164,7 @@ def load_graph(path):
     return True
 
 
-# 6. Dijkstra's shortest path algorithm
+# 7. Dijkstra's shortest path algorithm
 def dijkstra(source):
 
     if not graph.contains(source):

@@ -4,7 +4,7 @@ HakimLink is a freelance doctor marketplace for Ethiopia, built on data structur
 
 It is the course project for **CoSc 2092 Data Structures and Algorithms**, Section Two, Department of Computer Science, Addis Ababa University.
 
-## Project status (Phase 2)
+## Project status (Phase 3)
 
 | Component | Data structure | Status |
 |---|---|---|
@@ -15,11 +15,12 @@ It is the course project for **CoSc 2092 Data Structures and Algorithms**, Secti
 | Doctor schedules | AVL Interval Tree | Done |
 | Activity log | Doubly Linked List | Done |
 | JSON loading and validation | — | Done |
-| Command-line menu | — | Skeleton |
-| Matching engine | Combines all six structures | In review (PR #2) |
-| Benchmarks against naive versions | — | Planned |
+| Command-line menu | — | Done (all options work) |
+| Matching engine | Combines all six structures | Done |
+| Naive baselines, sample-data generator, shared test fixtures | — | Done |
+| Benchmarks and complexity report | — | Done ([results](benchmarks/results.md), [report](doc/phase3_report.md)) |
 
-112 unit tests pass on `main`.
+203 tests pass (`pytest`), including end-to-end matching runs on the sample data and on 1,000 generated doctors. See [doc/test_summary.md](doc/test_summary.md).
 
 ## Getting started
 
@@ -31,11 +32,14 @@ cd HakimLink
 pip install -r requirements.txt
 pytest                      # run the test suite
 python main.py              # open the menu
+python data/generate.py --doctors 500 --requests 200   # regenerate sample data (seeded)
+python -m benchmarks.benchmark --markdown benchmarks/results.md --plots benchmarks/plots
+python -m benchmarks.benchmark --quick                 # fast smoke run of every experiment
 ```
 
 Run commands from the project root. The menu also opens with `python -m hakimlink.cli` or `python hakimlink/cli.py`. Press `0`, Ctrl+C or Ctrl+D to exit.
 
-In this version the menu's Reports option works. The other options wait for the matching engine.
+The menu loads `data/doctors.json`, `data/towns.json` and `data/requests.json` at startup. Options: 1) Register doctor, 2) Search by license number or by name/specialty prefix, 3) Submit request, 4) Process next request, 5) View schedule and next free slot, 6) Cancel booking, 7) Reports (pending queue, a doctor's schedule, recent activity), 8) Update doctor, 9) Rate doctor, 0) Exit. Times are typed as hours (`14` or `14.5`).
 
 ## Project structure
 
@@ -49,11 +53,15 @@ hakimlink/
     interval_tree.py   AVL Interval Tree for bookings
     linked_list.py     Bounded Doubly Linked List for the activity log
   data_loader.py       Loads and validates the JSON data files
-  matching.py          Matching engine (in review)
+  models.py            Doctor and Request records
+  matching.py          Matching engine
+  naive.py             Naive list-based baselines for benchmarks and cross-checks
   cli.py               Menu-driven command-line interface
-data/                  Sample towns (15), doctors and requests
-tests/                 Unit tests, one file per component
-benchmarks/            Performance comparisons (planned)
+data/                  Sample towns (15), doctors (100), requests (50); generate.py makes more
+tests/                 Unit tests, one file per component; shared fixtures in conftest.py
+benchmarks/            benchmark.py runs every experiment; bench_<component>.py per owner;
+                       results.md and plots/ hold the latest results
+doc/                   Phase 3 report, test summary, per-component reports, presentation notes
 main.py                Entry point: starts the CLI
 ```
 
@@ -83,10 +91,12 @@ graph.load_graph("data/towns.json") # {"towns": [...], "roads": [{"from", "to", 
 graph.add_town(town); graph.add_road(a, b, km); graph.remove_road(a, b)
 graph.neighbors(town)               # [(town, km), ...]
 graph.dijkstra(source)              # {town: km}; unreachable = float("inf")
+graph.clear()                       # remove every town and road
 
 from hakimlink.structures import min_heap
 heap = min_heap.create_heap()
 min_heap.insert(heap, item); min_heap.extract_min(heap); min_heap.peek(heap)
+min_heap.build_heap(items)          # new heap from a list in O(n)
 min_heap.request_priority(urgency, arrival_time, request_id)
 # Use extract_min, never heap.pop(): pop() removes the last item, not the minimum.
 
@@ -106,6 +116,19 @@ schedule.in_order()
 from hakimlink.structures.linked_list import DoublyLinkedList
 log = DoublyLinkedList(capacity=100)
 log.add_head(event); log.remove_tail(); list(log)   # newest first
+
+from hakimlink.matching import MatchingEngine
+engine = MatchingEngine.from_files("data/doctors.json", "data/towns.json",
+                                   "data/requests.json", activity_log=log)
+engine.register_doctor(doctor)            # False if the license exists
+engine.find_doctor(license)               # Doctor or None
+engine.search_doctors("pedi")             # name, first name, surname or specialty prefix
+engine.update_doctor(license, rate=700)   # name, specialty, town, rate, languages, verified
+engine.submit_request(request); engine.pending_requests()
+result = engine.process_next_request()    # MatchResult, or None if the queue is empty
+engine.doctor_schedule(license); engine.next_free_slot(license, after, duration)
+engine.cancel_booking(license, start, end)
+engine.rate_doctor(license, stars)        # 1-5, returns the new average
 ```
 
 ## Contributing

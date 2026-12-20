@@ -11,7 +11,7 @@ does not implement another heap, trie, hash table, graph, schedule tree, or
 activity list. For one queued service request it:
 
 1. Extracts the minimum-priority heap item, which contains
-   `(urgency, arrival_time, request_id, request)`.
+   `(urgency, arrival_time, request_id, sequence, request)`.
 2. Uses the specialty trie to find candidate license numbers.
 3. Uses the shared graph module's Dijkstra result to get road distances.
 4. Looks up each profile in the hash table and excludes missing, unverified,
@@ -35,7 +35,7 @@ from hakimlink.structures import graph, min_heap
 
 priority = min_heap.request_priority(req.urgency, req.arrival_time, req.request_id)
 min_heap.insert(heap, (*priority, req))
-urgency, arrival, request_id, req = min_heap.extract_min(heap)
+request = min_heap.extract_min(heap)[-1]      # entry ends with the Request
 licenses = specialty_trie.search_exact(req.specialty)
 doctor = doctor_table.get(license_number)  # None if absent
 distances = graph.dijkstra(req.town)       # unreachable town -> float("inf")
@@ -62,10 +62,13 @@ invalid urgency or non-positive interval.
 
 ### `MatchingEngine.submit_request`
 
-This method calls the heap owner's `request_priority()` and inserts the
-priority tuple followed by the `Request` object. The heap can therefore order
-requests using urgency, arrival time, and request ID, while the engine can
-recover the full request after extraction.
+This method calls the heap owner's `request_priority()` and inserts
+`(urgency, arrival_time, str(request_id), sequence, request)`. The heap orders
+requests by urgency, arrival time and request ID. The ID is stored as a string
+so integer and string IDs can be mixed, and `sequence` (an insertion counter)
+makes every entry unique, so the heap never has to compare two `Request`
+objects (which would raise `TypeError`). The engine takes the request from the
+last position after extraction.
 
 ### `MatchingEngine.process_next_request`
 
@@ -130,15 +133,17 @@ slot suggestion.
 tie-breaking, half-open intervals, and the complexity assumptions above.
 
 **8:30–9:30 — Progress.** Report what is implemented, actual test results, and
-remaining integration work. The CLI still needs to construct these models and
-connect the shared graph, registry, trie, heap, and activity log.
+remaining work. The CLI builds everything with `MatchingEngine.from_files(...)`
+and every menu option calls the engine. Show the per-step benchmark (B7 in
+`benchmarks/results.md`): with many doctors the hash lookups of all c
+candidates dominate, not Dijkstra.
 
 ## Questions to prepare for
 
 **Why is the request stored with a priority tuple?**
-The heap compares urgency, arrival time, and request ID. The fourth tuple item
-preserves the full request without affecting priority unless all three keys
-are identical.
+The heap compares urgency, arrival time, and request ID. The insertion
+sequence comes next, so two requests with identical keys are served in the
+order they were submitted and the `Request` object itself is never compared.
 
 **Why is distance before rating?**
 That follows the proposal's matching rule: nearest road distance is primary;
@@ -168,6 +173,16 @@ empty-heap condition and returns `None`.
 - Added matching tests for empty queue, urgency ordering, specialty misses,
   unreachable doctors, busy nearest doctor, ranking ties, all-busy suggestions,
   fee calculation, logging, and ratings.
-- `python -m pytest -q --basetemp .pytest-tmp`: **122 passed**. The temporary
-  base directory is used because the environment denies pytest's default
-  Windows temp directory.
+- Added `register_doctor`, `cancel_booking` (logged to the activity log),
+  `MatchingEngine.from_files` and `Doctor.from_record` / `Request.from_record`
+  so the CLI can build the engine straight from the validated JSON files.
+- A request from a town that is not in the graph now returns a `MatchResult`
+  with a reason instead of raising.
+- Phase 3: `find_doctor`, `search_doctors` (name, first name, surname or
+  specialty prefix, through a second trie of names), `update_doctor` (re-indexes
+  both tries), `pending_requests`, `doctor_schedule`, `next_free_slot` and
+  `next_arrival_time` for the CLI; heap entries made tie-safe.
+- `benchmarks/bench_matching.py`: cost of one request for 100 to 10,000
+  doctors, split into the six steps.
+- `python -m pytest -q`: **all tests pass** (whole project, including end-to-end
+  matching runs in `tests/test_integration.py`).

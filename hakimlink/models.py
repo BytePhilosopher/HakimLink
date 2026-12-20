@@ -29,6 +29,20 @@ class Doctor:
         """The JSON loader's public key is named ``license``."""
         return self.license_number
 
+    @classmethod
+    def from_record(cls, record: dict) -> "Doctor":
+        """Build a Doctor from a doctors.json record (as validated by data_loader)."""
+        return cls(
+            license_number=record["license"],
+            name=record["name"],
+            specialty=record["specialty"],
+            town=record["town"],
+            rate=record["rate"],
+            languages=list(record.get("languages") or []),
+            verified=bool(record.get("verified", False)),
+            rating=record.get("rating") or 0.0,
+        )
+
     def add_rating(self, stars: int) -> float:
         """Add an integer 1–5 rating and update the running average."""
         if isinstance(stars, bool) or not isinstance(stars, int) or not 1 <= stars <= 5:
@@ -69,3 +83,18 @@ class Request:
             raise ValueError("require 0 <= start < end")
         if self.arrival_time < 0:
             raise ValueError("arrival_time must be non-negative")
+
+    @classmethod
+    def from_record(cls, record: dict) -> "Request":
+        """Build a Request from a requests.json record (as validated by data_loader)."""
+        arrival_time = record.get("arrival_time")
+        return cls(
+            request_id=record["request_id"],
+            requester=record.get("requester", "Patient"),
+            town=record["town"],
+            specialty=record["specialty"],
+            urgency=record["urgency"],
+            start=record["start"],
+            end=record["end"],
+            arrival_time=0 if arrival_time is None else arrival_time,
+        )

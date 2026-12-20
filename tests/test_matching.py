@@ -156,3 +156,170 @@ def test_rate_doctor_updates_average_and_validates_license_and_stars(town_graph)
         engine.rate_doctor("MOH-1", 6)
     with pytest.raises(KeyError):
         engine.rate_doctor("missing", 4)
+
+
+def test_unknown_request_town_returns_reason_instead_of_crashing(town_graph):
+    doctor = make_doctor("MOH-1", "Bishoftu")
+    engine, _, _ = make_engine([make_request(town="Atlantis")], [doctor])
+
+    result = engine.process_next_request()
+
+    assert not result.matched
+    assert "Unknown request town" in result.reason
+    assert doctor.schedule.in_order() == []
+
+
+def test_unverified_doctor_is_never_booked(town_graph):
+    doctor = make_doctor("MOH-1", "Bishoftu", verified=False)
+    engine, _, _ = make_engine([make_request()], [doctor])
+
+    result = engine.process_next_request()
+
+    assert not result.matched
+    assert doctor.schedule.in_order() == []
+
+
+def test_back_to_back_request_is_booked_with_same_doctor(town_graph):
+    doctor = make_doctor("MOH-1", "Bishoftu", bookings=[(13, 14)])
+    engine, _, _ = make_engine([make_request(start=14, end=15)], [doctor])
+
+    result = engine.process_next_request()
+
+    assert result.doctor is doctor
+    assert doctor.schedule.in_order() == [(13, 14), (14, 15)]
+
+
+def test_register_doctor_adds_to_table_and_trie_and_rejects_duplicates():
+    engine, _, table = make_engine([], [])
+    doctor = make_doctor("MOH-1", "Bishoftu", specialty="Cardiology")
+
+    assert engine.register_doctor(doctor) is True
+    assert engine.register_doctor(make_doctor("MOH-1", "Adama")) is False
+    assert table.get("MOH-1") is doctor
+    assert engine.specialty_trie.search_exact("cardiology") == {"MOH-1"}
+
+
+def test_cancel_booking_frees_slot_and_is_logged(town_graph, activity_log):
+    doctor = make_doctor("MOH-1", "Bishoftu")
+    engine, _, _ = make_engine([make_request()], [doctor], activity_log)
+    engine.process_next_request()
+
+    assert engine.cancel_booking("MOH-1", 14, 15) is True
+    assert engine.cancel_booking("MOH-1", 14, 15) is False
+    assert doctor.schedule.in_order() == []
+    assert [event["type"] for event in activity_log] == ["cancellation", "booking"]
+    with pytest.raises(KeyError):
+        engine.cancel_booking("missing", 14, 15)
+
+
+def test_models_from_loader_records(sample_doctors, sample_requests):
+    doctor = Doctor.from_record(sample_doctors[0])
+    assert doctor.license == "MOH-2019-04517"
+    assert doctor.verified and doctor.rating == 4.8
+    assert doctor.languages == ["Amharic", "English"]
+
+    request = Request.from_record(sample_requests[3])
+    assert (request.request_id, request.urgency, request.start, request.end) == ("REQ-4", 0, 14, 15)
+    assert Request.from_record({**sample_requests[0], "arrival_time": None}).arrival_time == 0
+
+
+# ------------------------------------------------ Phase 3: engine API for the CLI
+
+def make_named_engine():
+    doctors = [
+        make_doctor("MOH-1", "Bishoftu", specialty="Pediatrics", rating=4.5),
+        make_doctor("MOH-2", "Adama", specialty="Cardiology", rating=4.0),
+        make_doctor("MOH-3", "Hawassa", specialty="Pediatrics", rating=3.5),
+    ]
+    doctors[0].name = "Dr. Selam Tesfaye"
+    doctors[1].name = "Dr. Abebe Kebede"
+    doctors[2].name = "Dr. Selam Tesfaye"        # same name, different doctor
+    heap, trie, table = min_heap.create_heap(), Trie(), HashTable()
+    engine = MatchingEngine(heap, trie, table)
+    for doctor in doctors:
+        assert engine.register_doctor(doctor)
+    return engine, doctors
+
+
+def test_search_doctors_by_name_or_specialty_prefix_case_insensitive():
+    engine, (selam, abebe, selam2) = make_named_engine()
+
+    assert engine.search_doctors("Abe") == [abebe]
+    assert engine.search_doctors("pedi") == [selam, selam2]
+    assert engine.search_doctors("Dr. S") == [selam, selam2]
+    assert engine.search_doctors("CARD") == [abebe]
+
+
+def test_search_doctors_empty_prefix_and_no_match():
+    engine, _ = make_named_engine()
+
+    assert engine.search_doctors("") == []
+    assert engine.search_doctors("   ") == []
+    assert engine.search_doctors("zzz") == []
+
+
+def test_find_doctor_and_doctor_schedule():
+    engine, (selam, _, _) = make_named_engine()
+    selam.schedule.insert(9, 10)
+
+    assert engine.find_doctor("MOH-1") is selam
+    assert engine.find_doctor("missing") is None
+    assert engine.doctor_schedule("MOH-1") == [(9, 10)]
+    assert engine.next_free_slot("MOH-1", 9, 1) == 10
+    with pytest.raises(KeyError):
+        engine.doctor_schedule("missing")
+
+
+def test_update_doctor_reindexes_name_and_specialty():
+    engine, (selam, _, selam2) = make_named_engine()
+
+    engine.update_doctor("MOH-1", name="Dr. Selam Girma", specialty="Neurology", rate=900)
+
+    assert (selam.name, selam.specialty, selam.rate) == ("Dr. Selam Girma", "Neurology", 900)
+    assert engine.search_doctors("Dr. Selam T") == [selam2]   # the other Selam is untouched
+    assert engine.search_doctors("Dr. Selam G") == [selam]
+    assert engine.specialty_trie.search_exact("Pediatrics") == {"MOH-3"}
+    assert engine.specialty_trie.search_exact("Neurology") == {"MOH-1"}
+
+
+def test_update_doctor_rejects_bad_input_without_changing_anything():
+    engine, (selam, _, _) = make_named_engine()
+
+    with pytest.raises(KeyError):
+        engine.update_doctor("missing", rate=100)
+    with pytest.raises(ValueError):
+        engine.update_doctor("MOH-1", license_number="X")
+    with pytest.raises(ValueError):
+        engine.update_doctor("MOH-1", name="Dr. New", rate=-5)
+    assert selam.name == "Dr. Selam Tesfaye"
+    assert engine.search_doctors("Dr. New") == []
+
+
+def test_pending_requests_in_priority_order_without_emptying_queue():
+    requests = [
+        make_request("R-routine", urgency=2, arrival_time=0),
+        make_request("R-urgent", urgency=1, arrival_time=1),
+        make_request("R-emergency", urgency=0, arrival_time=2),
+    ]
+    engine, heap, _ = make_engine(requests, [])
+
+    order = [r.request_id for r in engine.pending_requests()]
+
+    assert order == ["R-emergency", "R-urgent", "R-routine"]
+    assert len(heap) == 3
+    assert engine.next_arrival_time() == 3
+
+
+def test_identical_priorities_and_mixed_id_types_do_not_crash(town_graph):
+    doctor = make_doctor("MOH-1", "Bishoftu")
+    same_a = make_request("dup", urgency=1, arrival_time=5, start=9, end=10)
+    same_b = make_request("dup", urgency=1, arrival_time=5, start=11, end=12)
+    int_id = make_request(7, urgency=1, arrival_time=5, start=13, end=14)
+    engine, _, _ = make_engine([same_a, same_b, int_id], [doctor])
+
+    results = [engine.process_next_request() for _ in range(3)]
+
+    assert all(result.matched for result in results)
+    # Ids compare as strings ("7" < "dup"); identical entries keep submission order.
+    assert [r.request for r in results] == [int_id, same_a, same_b]
+    assert engine.process_next_request() is None

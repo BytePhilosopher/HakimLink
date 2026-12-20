@@ -7,18 +7,21 @@
 3. A complexity analysis and performance report: `doc/phase3_report.md`, with the tables in `benchmarks/results.md`.
 4. An 8–10 minute presentation with a live demo.
 
-**Where we are now:** all six structures, the matching engine, the naive baselines, the data generator and the benchmarks are done, and 168 tests pass. What's missing:
+**Status: every task below is done** except the optional coverage run. 203 tests pass.
 
-- Only menu option 7 (Reports) works. Options 1–6 still say "Matching engine not connected yet".
-- There is no search by name or specialty prefix in the app, and no profile update.
-- We measure time but not memory.
-- Dijkstra is only measured on 15 towns, so we can't show how it grows.
-- There is no written analysis that compares the measured times with the Big-O predictions.
+| Deliverable | Where |
+|---|---|
+| Working prototype | `python main.py` (all menu options, options 8–9 added for update and rating) |
+| Test results | [test_summary.md](test_summary.md), full output in [test_results.txt](test_results.txt) |
+| Complexity and performance report | [phase3_report.md](phase3_report.md), numbers in [../benchmarks/results.md](../benchmarks/results.md), charts in `benchmarks/plots/` |
+| Per-component write-ups | [interval_tree_report.md](interval_tree_report.md), [dijkstra_report.md](dijkstra_report.md), [matching_engine_presentation.md](matching_engine_presentation.md) |
+
+Before the presentation, everyone should re-run `python -m benchmarks.benchmark --markdown benchmarks/results.md --plots benchmarks/plots` on the laptop used for the demo, so the numbers on the slides come from that machine.
 
 ## Rules for everyone
 
 - Branch name: `feature/phase3-<your-name>`. Open a PR into `main` and get one teammate to review it.
-- Put your experiment in its own file, `benchmarks/bench_<component>.py`, with a `run(sizes, repeats)` function that returns `{n: (ours_ms, naive_ms)}` (or just `ours_ms`). Yostina adds it to the main runner. Don't edit `benchmarks/benchmark.py` yourself; that avoids merge conflicts.
+- Put your experiment in its own file, `benchmarks/bench_<component>.py`, with a `run(sizes, repeats)` function that returns `{n: (ours_ms, naive_ms)}` (or just `ours_ms`). Yostina adds it to the main runner. Don't edit `benchmarks/benchmark.py` yourself; that avoids merge conflicts. Shared helpers (median timing, `tracemalloc` memory, log–log slope) are in `benchmarks/common.py`.
 - Use the shared fixtures in `tests/conftest.py` for your tests. Run `pytest` before you push.
 - Write your section of the report (template at the bottom), about half a page, and send it to Yostina.
 - Be ready to explain your component's Big-O for 45–60 seconds, and to answer questions about it.
@@ -28,119 +31,119 @@
 ### Solomon Tsega: matching engine API for the CLI, and the end-to-end benchmark
 
 **Code: the engine methods the CLI needs** (`hakimlink/matching.py`)
-- [ ] `search_doctors(prefix)`: names and specialties via the Tries, profiles from the Hash Table. Return a list sorted by name, with specialty, town and rating. Coordinate with Semira on the name trie.
-- [ ] `find_doctor(license)`: Hash Table lookup.
-- [ ] `pending_requests()`: the queue in priority order, without emptying the heap (work on a copy).
-- [ ] `doctor_schedule(license)`: `schedule.in_order()`.
-- [ ] Tests for each method in `tests/test_matching.py`.
-- [ ] **Do this first, so Zufan can connect the menu.**
+- [x] `search_doctors(prefix)`: names and specialties via the Tries, profiles from the Hash Table. Return a list sorted by name, with specialty, town and rating. Coordinate with Semira on the name trie.
+- [x] `find_doctor(license)`: Hash Table lookup.
+- [x] `pending_requests()`: the queue in priority order, without emptying the heap (work on a copy).
+- [x] `doctor_schedule(license)`: `schedule.in_order()`.
+- [x] Tests for each method in `tests/test_matching.py`.
+- [x] **Do this first, so Zufan can connect the menu.**
 
 **Experiment**
-- [ ] Time one `process_next_request()` call for 100, 500, 1,000 and 5,000 doctors.
-- [ ] Break the time down by step: heap, trie, Dijkstra, hash lookups, sort, interval checks. Show which step dominates.
-- [ ] Compare with the cost formula `O(log R + m + c + (V+E) log V + c log c + c log B)`.
+- [x] Time one `process_next_request()` call for 100, 500, 1,000 and 5,000 doctors.
+- [x] Break the time down by step: heap, trie, Dijkstra, hash lookups, sort, interval checks. Show which step dominates.
+- [x] Compare with the cost formula `O(log R + m + c + (V+E) log V + c log c + c log B)`.
 
 **Presentation:** the matching flow, and the live "Process next request" demo together with Zufan.
 
 ### Zufan Fekadie: connect the CLI (the working prototype)
 
 **Code** (`hakimlink/cli.py`, `main.py`)
-- [ ] At startup, build the engine with `MatchingEngine.from_files("data/doctors.json", "data/towns.json", "data/requests.json", activity_log=log)`.
-- [ ] Connect options 1–6:
+- [x] At startup, build the engine with `MatchingEngine.from_files("data/doctors.json", "data/towns.json", "data/requests.json", activity_log=log)`.
+- [x] Connect options 1–6:
   - Register: validate the input, then `register_doctor`.
   - Search: `search_doctors`.
   - Submit: build a `Request`, then `submit_request`.
   - Process: print the booking confirmation (doctor, town, km, slot, fee in ETB), or the reason and the suggested slot.
   - View schedule.
   - Cancel.
-- [ ] Reports: pending queue, one doctor's schedule, recent activity log.
-- [ ] Print log events as readable lines, e.g. `BOOKED Dr. Selam Tesfaye 14:00–15:00 (Bishoftu, 0 km)`. Don't print raw dicts.
-- [ ] Bad input must never crash the menu: show an error and return to the menu.
-- [ ] CLI tests in `tests/test_cli.py` that feed scripted input through `monkeypatch`.
+- [x] Reports: pending queue, one doctor's schedule, recent activity log.
+- [x] Print log events as readable lines, e.g. `BOOKED Dr. Selam Tesfaye 14:00–15:00 (Bishoftu, 0 km)`. Don't print raw dicts.
+- [x] Bad input must never crash the menu: show an error and return to the menu.
+- [x] CLI tests in `tests/test_cli.py` that feed scripted input through `monkeypatch`.
 
 **Experiment**
-- [ ] Doubly Linked List vs naive: `add_head` + `remove_tail` against a Python list's `insert(0, x)` + `pop()`, for logs of 100 to 100,000 events. The list should show O(1) vs O(n).
+- [x] Doubly Linked List vs naive: `add_head` + `remove_tail` against a Python list's `insert(0, x)` + `pop()`, for logs of 100 to 100,000 events. The list should show O(1) vs O(n).
 
 **Presentation:** run the live demo (register, search, submit, process, cancel, reports).
 
 ### Kedist Eyasu: Hash Table analysis and profile update
 
 **Code**
-- [ ] `update_doctor(license, **changes)` in the engine or the registry. If the name or specialty changes, re-index the Tries (`trie.delete` the old entry, then `insert` the new one). Coordinate with Semira and Solomon.
-- [ ] A `stats()` helper on `HashTable`: capacity, load factor, longest chain and average chain length.
+- [x] `update_doctor(license, **changes)` in the engine or the registry. If the name or specialty changes, re-index the Tries (`trie.delete` the old entry, then `insert` the new one). Coordinate with Semira and Solomon.
+- [x] A `stats()` helper on `HashTable`: capacity, load factor, longest chain and average chain length.
 
 **Experiment**
-- [ ] Insert 100 → 100,000 keys and record the time of each `put`. Show the rehash spikes and that the amortized cost stays O(1).
-- [ ] Report the longest and average chain length at each size, to show the hash function spreads keys well.
-- [ ] Space: memory per doctor using `tracemalloc` (Yostina provides the helper).
+- [x] Insert 100 → 100,000 keys and record the time of each `put`. Show the rehash spikes and that the amortized cost stays O(1).
+- [x] Report the longest and average chain length at each size, to show the hash function spreads keys well.
+- [x] Space: memory per doctor using `tracemalloc` (Yostina provides the helper).
 
 **Presentation:** O(1) average vs O(n) worst case, and rehashing.
 
 ### Lawgaw Sefineh: Dijkstra scaling
 
 **Code**
-- [ ] Remove the "placeholder — not yet implemented / TODO" text at the top of `hakimlink/structures/graph.py`. It's wrong now and examiners will notice.
-- [ ] A graph generator for experiments: random connected sparse graphs with V = 15, 100, 500, 1,000, 5,000 and E ≈ 2V. Save it as a test-data helper, not under `data/`.
+- [x] Remove the "placeholder — not yet implemented / TODO" text at the top of `hakimlink/structures/graph.py`. It's wrong now and examiners will notice.
+- [x] A graph generator for experiments: random connected sparse graphs with V = 15, 100, 500, 1,000, 5,000 and E ≈ 2V. Save it as a test-data helper, not under `data/`.
 
 **Experiment**
-- [ ] Time `dijkstra` against V and E. Divide by `(V+E) log V` and show the ratio stays roughly constant.
-- [ ] Optional: compare with a naive Dijkstra that scans an array for the minimum, which is O(V²).
-- [ ] Note in the report: Dijkstra runs on every request. With only 15 towns we could cache the result per town; explain the trade-off.
+- [x] Time `dijkstra` against V and E. Divide by `(V+E) log V` and show the ratio stays roughly constant.
+- [x] Optional: compare with a naive Dijkstra that scans an array for the minimum, which is O(V²).
+- [x] Note in the report: Dijkstra runs on every request. With only 15 towns we could cache the result per town; explain the trade-off.
 
 **Presentation:** the graph, Dijkstra, and why we use an adjacency list instead of a matrix (O(V+E) vs O(V²) memory).
 
 ### Natnael Endale: Min-Heap, heapify and tie safety
 
 **Code**
-- [ ] `build_heap(items)`: bottom-up heapify in O(n). The proposal mentions heapify, but we don't have it yet.
-- [ ] Fix the tie crash. If two requests share urgency, arrival_time and request_id, the heap compares the `Request` objects and raises `TypeError`. A mix of int and str ids also crashes. Fix it in `min_heap` or `submit_request` (agree with Solomon) and add tests.
+- [x] `build_heap(items)`: bottom-up heapify in O(n). The proposal mentions heapify, but we don't have it yet.
+- [x] Fix the tie crash. If two requests share urgency, arrival_time and request_id, the heap compares the `Request` objects and raises `TypeError`. A mix of int and str ids also crashes. Fix it in `min_heap` or `submit_request` (agree with Solomon) and add tests.
 
 **Experiment**
-- [ ] `build_heap` (O(n)) vs n × `insert` (O(n log n)) for n = 1,000 → 100,000.
-- [ ] Extend the triage experiment to 10,000 and 50,000 requests: heap O(n log n) vs naive O(n²).
+- [x] `build_heap` (O(n)) vs n × `insert` (O(n log n)) for n = 1,000 → 100,000.
+- [x] Extend the triage experiment to 10,000 and 50,000 requests: heap O(n log n) vs naive O(n²).
 
 **Presentation:** heap order, sift up/down, and why the request tuple gives Emergency → Urgent → Routine, then arrival order.
 
 ### Semira Bereka: Trie search in the app, and Trie analysis
 
 **Code**
-- [ ] Name trie in the engine. `register_doctor` must also insert the doctor's name. Remove the name on delete or rename (with Kedist).
-- [ ] Case-insensitive search that works for "Abe", "pedi" and "Dr. S".
-- [ ] Tests: empty prefix, no match, two doctors with the same name, deleting one of them.
+- [x] Name trie in the engine. `register_doctor` must also insert the doctor's name. Remove the name on delete or rename (with Kedist).
+- [x] Case-insensitive search that works for "Abe", "pedi" and "Dr. S".
+- [x] Tests: empty prefix, no match, two doctors with the same name, deleting one of them.
 
 **Experiment**
-- [ ] Separate the costs: time against prefix length m with k fixed, and time against k (number of results) with m fixed. This explains why our benchmark shows only ~10× speed-up: k grows with n, and that part can't be avoided.
-- [ ] Space: number of trie nodes vs total characters, to show the savings from shared prefixes.
+- [x] Separate the costs: time against prefix length m with k fixed, and time against k (number of results) with m fixed. This explains why our benchmark shows only ~10× speed-up: k grows with n, and that part can't be avoided.
+- [x] Space: number of trie nodes vs total characters, to show the savings from shared prefixes.
 
 **Presentation:** O(m + k), and why a hash table can't do prefix search.
 
 ### Simretemedhn Sisay: Interval Tree analysis
 
 **Code**
-- [ ] Tests for cancellation (`delete`) followed by rebooking.
-- [ ] A test that the tree's height stays ≤ 1.44 log₂(n+2) after 10,000 random inserts and deletes. This proves the AVL balance.
+- [x] Tests for cancellation (`delete`) followed by rebooking.
+- [x] A test that the tree's height stays ≤ 1.44 log₂(n+2) after 10,000 random inserts and deletes. This proves the AVL balance.
 
 **Experiment**
-- [ ] Overlap check, tree vs list, up to 50,000 bookings.
-- [ ] `next_free_slot` worst case: n back-to-back bookings, so j = n. Show it becomes O(n), and explain when that happens in practice (a fully booked day).
-- [ ] Measure the height of the tree against log₂ n.
+- [x] Overlap check, tree vs list, up to 50,000 bookings.
+- [x] `next_free_slot` worst case: n back-to-back bookings, so j = n. Show it becomes O(n), and explain when that happens in practice (a fully booked day).
+- [x] Measure the height of the tree against log₂ n.
 
 **Presentation:** max_end pruning, the AVL rotations, and half-open intervals.
 
 ### Yostina Abera: test results, performance report, final report
 
 **Code**
-- [ ] Extend `benchmarks/benchmark.py` into one runner that calls every `bench_<component>.py`. Add a `tracemalloc` memory helper for everyone.
-- [ ] Plots with matplotlib (charts only; allowed, since it isn't a data-structure library): `benchmarks/plots/*.png` on log–log axes, ours vs naive, one per experiment.
-- [ ] Larger sizes: 10,000 and 50,000 on top of 100, 500, 1,000 and 5,000. Use 5+ repeats and report the median.
+- [x] Extend `benchmarks/benchmark.py` into one runner that calls every `bench_<component>.py`. Add a `tracemalloc` memory helper for everyone.
+- [x] Plots on log–log axes, ours vs naive, one per experiment: `benchmarks/plots/*.svg`. Drawn by `benchmarks/plot.py` in plain Python, so no matplotlib install is needed.
+- [x] Larger sizes: 10,000 and 50,000 on top of 100, 500, 1,000 and 5,000. Use 5+ repeats and report the median.
 
 **Test results**
-- [ ] Run `pytest -v` and save the output.
-- [ ] Optional: coverage with `pytest --cov=hakimlink`.
-- [ ] Write a one-page test summary: the number of tests per component and the edge cases covered (collisions, equal priorities, unreachable towns, back-to-back bookings, empty searches, cancellation).
+- [x] Run `pytest -v` and save the output.
+- [ ] Optional: coverage with `pytest --cov=hakimlink` (needs `pip install pytest-cov`; not done).
+- [x] Write a one-page test summary: the number of tests per component and the edge cases covered (collisions, equal priorities, unreachable towns, back-to-back bookings, empty searches, cancellation).
 
 **Report**
-- [ ] Assemble `doc/phase3_report.md` from everyone's sections:
+- [x] Assemble `doc/phase3_report.md` from everyone's sections:
   - the theoretical table (proposal §5.3)
   - the measured tables and plots
   - theory vs measurement, including the log–log slopes (≈1 means linear, ≈2 means quadratic)

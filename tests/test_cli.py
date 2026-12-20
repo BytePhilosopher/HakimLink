@@ -12,8 +12,12 @@ from hakimlink.structures.trie import Trie
 
 
 def _make_engine(sample_doctors, town_graph, activity_log):
-    table = HashTable()
-    trie = Trie()
+    engine = MatchingEngine(
+        request_heap=min_heap.create_heap(),
+        specialty_trie=Trie(),
+        doctor_table=HashTable(),
+        activity_log=activity_log,
+    )
     for d in sample_doctors:
         doc = Doctor(
             license_number=d["license"],
@@ -25,14 +29,8 @@ def _make_engine(sample_doctors, town_graph, activity_log):
             verified=d["verified"],
             rating=d["rating"],
         )
-        table.register(doc.license_number, doc)
-        trie.insert(doc.specialty, doc.license_number)
-    return MatchingEngine(
-        request_heap=min_heap.create_heap(),
-        specialty_trie=trie,
-        doctor_table=table,
-        activity_log=activity_log,
-    )
+        assert engine.register_doctor(doc)
+    return engine
 
 
 def _feed_inputs(monkeypatch, inputs):
@@ -105,3 +103,53 @@ def test_format_log_event_readable(sample_doctors):
         {"type": "booking", "doctor": doc, "start": 14, "end": 15, "distance_km": 0}
     )
     assert text == "BOOKED Dr. Selam Tesfaye 14:00–15:00 (Bishoftu, 0 km)"
+
+
+def test_cli_license_search_update_rate_and_free_slot(
+    monkeypatch, capsys, sample_doctors, town_graph, activity_log
+):
+    engine = _make_engine(sample_doctors, town_graph, activity_log)
+    engine.find_doctor("MOH-2015-00231").schedule.insert(8, 9)
+    _feed_inputs(
+        monkeypatch,
+        [
+            "2", "MOH-2015-00231",                                # exact license
+            "2", "dr. sel",                                       # name prefix
+            "8", "MOH-2015-00231", "", "Neurology", "", "550", "",  # update
+            "8", "MOH-2015-00231", "", "", "", "abc",             # bad rate
+            "9", "MOH-2015-00231", "5",
+            "9", "MOH-2015-00231", "9",                           # bad stars
+            "5", "MOH-2015-00231",
+            "0",
+        ],
+    )
+    run_cli(engine=engine, activity_log=activity_log)
+    out = capsys.readouterr().out
+
+    assert "License match:" in out
+    assert "2 doctor(s) found:" in out
+    assert "Updated Dr. Dawit Bekele (MOH-2015-00231): specialty, rate." in out
+    assert engine.find_doctor("MOH-2015-00231").specialty == "Neurology"
+    assert engine.search_doctors("neuro")[0].license_number == "MOH-2015-00231"
+    assert "Expected a number" in out
+    assert "New average rating: 4.60" in out
+    assert "stars must be an integer" in out
+    assert "Next free 1-hour slot from 08:00: 09:00" in out
+
+
+def test_cli_submit_without_arrival_uses_next_arrival_time(
+    monkeypatch, capsys, sample_doctors, town_graph, activity_log
+):
+    engine = _make_engine(sample_doctors, town_graph, activity_log)
+    _feed_inputs(
+        monkeypatch,
+        [
+            "3", "R1", "Patient", "Adama", "Cardiology", "2", "9", "10", "",
+            "3", "R2", "Patient", "Adama", "Cardiology", "2", "11", "12", "",
+            "0",
+        ],
+    )
+    run_cli(engine=engine, activity_log=activity_log)
+
+    assert [r.request_id for r in engine.pending_requests()] == ["R1", "R2"]
+    assert [r.arrival_time for r in engine.pending_requests()] == [0, 1]

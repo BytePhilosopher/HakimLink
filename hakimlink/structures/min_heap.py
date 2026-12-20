@@ -77,6 +77,18 @@ def extract_min(heap):
     return minimum
 
 
+def build_heap(items):
+    """Return a new heap holding all items, built bottom-up in O(n).
+
+    Faster than inserting the items one by one (O(n log n)): sift_down is
+    called on every non-leaf node, from the last one back to the root.
+    """
+    heap = list(items)
+    for index in range(len(heap) // 2 - 1, -1, -1):
+        sift_down(heap, index)
+    return heap
+
+
 def request_priority(urgency, arrival_time, request_id):
     """Return a comparable priority tuple (urgency, arrival_time, request_id)."""
     if isinstance(urgency, bool) or urgency not in (EMERGENCY, URGENT, ROUTINE):

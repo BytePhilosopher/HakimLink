@@ -90,3 +90,15 @@ def test_no_matching_prefix():
     trie.insert("Semira", "DOC001")
 
     assert trie.search_prefix("xyz") == {}
+
+
+def test_delete_one_of_two_doctors_with_same_name():
+    trie = Trie()
+    trie.insert("Dr. Selam Tesfaye", "MOH-1")
+    trie.insert("Dr. Selam Tesfaye", "MOH-2")
+
+    assert trie.delete("dr. selam tesfaye", "MOH-1")
+
+    assert trie.search_exact("Dr. Selam Tesfaye") == {"MOH-2"}
+    assert trie.search_prefix("Dr. S") == {"dr. selam tesfaye": {"MOH-2"}}
+

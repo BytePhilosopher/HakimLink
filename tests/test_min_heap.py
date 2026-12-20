@@ -153,3 +153,40 @@ def test_insert_bubbles_all_the_way_to_root():
     insert(heap, 1)
     assert peek(heap) == 1
     assert [extract_min(heap) for _ in range(len(heap))] == [1, 10, 20, 30, 40, 50, 60, 70]
+
+
+# ------------------------------------------------------- build_heap (heapify)
+
+from hakimlink.structures.min_heap import build_heap  # noqa: E402
+
+
+def _is_min_heap(heap):
+    return all(
+        heap[(i - 1) // 2] <= heap[i] for i in range(1, len(heap))
+    )
+
+
+def test_build_heap_empty_and_single():
+    assert build_heap([]) == []
+    assert build_heap([5]) == [5]
+
+
+def test_build_heap_does_not_modify_input():
+    items = [5, 3, 1]
+    build_heap(items)
+    assert items == [5, 3, 1]
+
+
+@pytest.mark.parametrize("n", [2, 3, 10, 101, 1000])
+def test_build_heap_gives_valid_heap_and_sorted_extraction(n):
+    rng = random.Random(n)
+    items = [rng.randint(0, 50) for _ in range(n)]   # duplicates included
+    heap = build_heap(items)
+    assert _is_min_heap(heap)
+    assert [extract_min(heap) for _ in range(n)] == sorted(items)
+
+
+def test_build_heap_on_request_priorities():
+    entries = [(2, 0, "a"), (0, 3, "d"), (1, 1, "b"), (0, 2, "c")]
+    heap = build_heap(entries)
+    assert [extract_min(heap)[2] for _ in range(4)] == ["c", "d", "b", "a"]
