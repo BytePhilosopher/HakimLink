@@ -1,0 +1,119 @@
+import { useState } from "react";
+import { Link } from "react-router-dom";
+import { Badge, Button, ButtonLink, Card, Empty, Loading, LoadError, PageHeader, Stat, Table } from "../../components/ui.jsx";
+import { post } from "../../lib/api.js";
+import { useApi, useApp, useToast } from "../../lib/app.jsx";
+
+export default function Dashboard() {
+  const { data, error, loading, reload } = useApi("/admin/dashboard");
+  const { refreshMeta } = useApp();
+  const notify = useToast();
+  const [busy, setBusy] = useState(null);
+  const [last, setLast] = useState(null);
+
+  const processNext = async () => {
+    setBusy("process");
+    try {
+      const res = await post("/admin/process");
+      setLast(res);
+      notify(res.message, res.matched === false ? "error" : res.matched ? "success" : "info");
+      reload();
+    } catch (err) {
+      notify(err.message, "error");
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const reset = async () => {
+    if (!window.confirm("Reset all doctors, requests and bookings to the sample data? Accounts are kept.")) return;
+    setBusy("reset");
+    try {
+      notify((await post("/admin/reset")).message);
+      setLast(null);
+      await refreshMeta();
+      reload();
+    } catch (err) {
+      notify(err.message, "error");
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  if (loading && !data) return <Loading />;
+  if (error) return <LoadError error={error} />;
+  const c = data.counts;
+
+  return (
+    <>
+      <PageHeader
+        title="Dashboard"
+        subtitle={<>Process the request queue and watch the system's state. Every change is saved to <code className="rounded bg-slate-100 px-1">data/state.json</code>.</>}
+        actions={<>
+          <Button busy={busy === "process"} disabled={!data.pending_total} onClick={processNext}>Process next request</Button>
+          <ButtonLink variant="secondary" to="/admin/doctors/new">Register a doctor</ButtonLink>
+        </>}
+      />
+
+      <div className="mb-6 grid grid-cols-2 gap-4 md:grid-cols-5">
+        <Stat label={`Doctors (${data.verified} verified)`} value={data.doctors} to="/admin/doctors" />
+        <Stat label="Waiting in queue" value={data.pending_total} to="/admin/requests?status=waiting" tone="text-amber-600" />
+        <Stat label="Booked" value={c.booked ?? 0} to="/admin/requests?status=booked" tone="text-emerald-600" />
+        <Stat label="Not matched" value={c["not matched"] ?? 0} to="/admin/requests?status=not%20matched" tone="text-red-600" />
+        <Stat label="Accounts" value={data.accounts} to="/admin/users" />
+      </div>
+
+      {last?.request && (
+        <div className={`mb-6 rounded-xl border px-5 py-4 text-sm ${last.matched ? "border-emerald-200 bg-emerald-50 text-emerald-900" : "border-red-200 bg-red-50 text-red-900"}`}>
+          <div className="font-semibold">Last processed: {last.request.id} · {last.request.specialty} in {last.request.town} · {last.request.urgency_label}</div>
+          <div className="mt-1">{last.message}</div>
+        </div>
+      )}
+
+      <div className="grid gap-6 lg:grid-cols-5">
+        <Card padded={false} className="lg:col-span-3" title="Request queue"
+          action={<span className="text-xs text-slate-500">min-heap order: urgency, then arrival</span>}>
+          {data.queue.length ? (
+            <>
+              <Table head={["#", "Request", "Urgency", "Requested by"]}>
+                {data.queue.map((r, i) => (
+                  <tr key={r.id} className={i === 0 ? "bg-brand-50/50" : "hover:bg-slate-50"}>
+                    <td className="td font-semibold text-slate-500">{i + 1}</td>
+                    <td className="td"><span className="font-semibold">{r.specialty}</span> · {r.town}<div className="text-xs text-slate-500">{r.id} · {r.time}</div></td>
+                    <td className="td"><Badge tone={r.urgency_label}>{r.urgency_label}</Badge></td>
+                    <td className="td text-xs text-slate-600">{r.requested_by}</td>
+                  </tr>
+                ))}
+              </Table>
+              {data.pending_total > data.queue.length && (
+                <p className="px-5 py-3 text-xs text-slate-500">
+                  …and {data.pending_total - data.queue.length} more. <Link to="/admin/requests?status=waiting" className="font-semibold text-brand-700 hover:underline">See all</Link>
+                </p>
+              )}
+            </>
+          ) : (
+            <Empty>The queue is empty.</Empty>
+          )}
+        </Card>
+
+        <div className="min-w-0 space-y-6 lg:col-span-2">
+          <Card title="Recent activity" action={<Link to="/admin/activity" className="text-sm font-semibold text-brand-700 hover:underline">See all</Link>}>
+            {data.activity.length ? (
+              <ul className="space-y-2.5 text-sm">
+                {data.activity.map((e, i) => (
+                  <li key={i} className="flex items-start gap-2"><Badge tone={e.kind}>{e.kind}</Badge><span className="text-slate-700">{e.text}</span></li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-sm text-slate-500">No bookings, cancellations or removals yet.</p>
+            )}
+          </Card>
+          <Card title="Demo data">
+            <p className="mb-4 text-sm text-slate-500">Put doctors and requests back to the sample files. Accounts are kept.</p>
+            <Button variant="secondary" busy={busy === "reset"} onClick={reset}>Reset demo data</Button>
+          </Card>
+        </div>
+      </div>
+    </>
+  );
+}

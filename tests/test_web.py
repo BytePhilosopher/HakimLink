@@ -1,0 +1,365 @@
+"""Web API (Flask) behind the React frontend: auth, roles, CSRF, validation,
+requests, admin actions, and saving to state.json.
+
+Each test gets its own temporary state.json and users.json built from the
+sample data, so the real data files are never touched.
+"""
+
+import json
+
+import pytest
+
+pytest.importorskip("flask")
+
+from hakimlink import storage                           # noqa: E402
+from hakimlink.auth import AccountStore                  # noqa: E402
+from hakimlink.web import create_app                     # noqa: E402
+
+ADMIN = ("admin", "Hakim2026x")
+PATIENT = ("abebe", "Tadesse2026")
+
+
+@pytest.fixture
+def paths(tmp_path):
+    users = tmp_path / "users.json"
+    store = AccountStore(path=str(users))
+    store.create(*ADMIN, "admin", name="Administrator")
+    store.create(*PATIENT, "patient", name="Abebe Kebede", town="Adama", phone="+251911223344")
+    return {"state": str(tmp_path / "state.json"), "users": str(users),
+            "dist": str(tmp_path / "dist")}
+
+
+def make_app(paths):
+    return create_app(state_path=paths["state"], users_path=paths["users"],
+                      secret_key="test", dist_dir=paths["dist"])
+
+
+class Api:
+    """Test client that keeps the CSRF token like the React app does."""
+
+    def __init__(self, app):
+        self.client = app.test_client()
+        self.csrf = self.client.get("/api/session").get_json()["csrf"]
+
+    def _send(self, method, path, data, csrf=True):
+        headers = {"X-CSRF-Token": self.csrf} if csrf else {}
+        response = self.client.open(f"/api{path}", method=method, json=data, headers=headers)
+        body = response.get_json(silent=True) or {}
+        if "csrf" in body:
+            self.csrf = body["csrf"]
+        return response.status_code, body
+
+    def get(self, path):
+        response = self.client.get(f"/api{path}")
+        return response.status_code, response.get_json(silent=True) or {}
+
+    def post(self, path, data=None, **kw):
+        return self._send("POST", path, data if data is not None else {}, **kw)
+
+    def put(self, path, data):
+        return self._send("PUT", path, data)
+
+    def delete(self, path):
+        return self._send("DELETE", path, None)
+
+    def login(self, username, password):
+        return self.post("/login", {"username": username, "password": password})
+
+
+@pytest.fixture
+def app(paths):
+    return make_app(paths)
+
+
+@pytest.fixture
+def anon(app):
+    return Api(app)
+
+
+@pytest.fixture
+def user(app):
+    api = Api(app)
+    assert api.login(*PATIENT)[0] == 200
+    return api
+
+
+@pytest.fixture
+def admin(app):
+    api = Api(app)
+    assert api.login(*ADMIN)[0] == 200
+    return api
+
+
+def engine_of(app):
+    return app.extensions["hakimlink"].engine
+
+
+REQUEST = {"specialty": "Cardiology", "town": "Adama", "urgency": "0", "start": "09:00", "end": "10:00"}
+
+
+def saved_request(paths, request_id):
+    data = json.load(open(paths["state"]))
+    return next(r for r in data["requests"] if r["request_id"] == request_id)
+
+
+# ------------------------------------------------------------- access
+
+def test_session_and_meta_are_public(anon):
+    status, body = anon.get("/session")
+    assert status == 200 and body["user"] is None and body["csrf"]
+    status, meta = anon.get("/meta")
+    assert "Adama" in meta["towns"] and meta["specialties"]["Pediatrics"] == 6
+    assert [u["label"] for u in meta["urgency"]] == ["Emergency", "Urgent", "Routine"]
+    assert list(meta["statuses"]) == ["waiting", "booked", "not matched", "withdrawn", "cancelled"]
+
+
+def test_endpoints_need_login_and_the_right_role(anon, user, admin):
+    assert anon.get("/requests/mine")[0] == 401
+    assert user.get("/admin/dashboard")[0] == 403
+    assert admin.post("/requests", REQUEST)[0] == 403
+    assert admin.get("/admin/dashboard")[0] == 200
+    assert anon.get("/nope")[0] == 404
+
+
+def test_changes_without_csrf_token_are_rejected(anon, user):
+    status, body = anon.post("/login", {"username": "abebe", "password": "Tadesse2026"}, csrf=False)
+    assert status == 403 and "session expired" in body["error"]
+    assert user.post("/requests", REQUEST, csrf=False)[0] == 403
+
+
+def test_login_username_case_insensitive_password_case_sensitive(anon):
+    status, body = anon.login(" ABEBE ", "Tadesse2026")
+    assert status == 200 and body["user"]["name"] == "Abebe Kebede"
+    assert body["user"]["role_label"] == "Patient"
+    anon.post("/logout")
+    status, body = anon.login("abebe", "tadesse2026")
+    assert status == 401 and body["error"] == "Wrong username or password."
+
+
+def test_login_locks_after_five_failures(anon):
+    for _ in range(5):
+        anon.login("abebe", "wrong")
+    status, body = anon.login(*PATIENT)
+    assert status == 429 and "Too many failed attempts" in body["error"]
+
+
+def test_logout_ends_the_session(user):
+    assert user.post("/logout")[0] == 200
+    assert user.get("/session")[1]["user"] is None
+    assert user.get("/requests/mine")[0] == 401
+
+
+# -------------------------------------------------------------- sign-up
+
+def test_signup_reports_every_field_error(anon):
+    status, body = anon.post("/signup", {
+        "username": "admin", "role": "doctor", "name": "x", "town": "Paris",
+        "phone": "123", "password": "password", "password2": ""})
+    errors = body["errors"]
+    assert status == 400
+    assert "is reserved" in errors["username"]
+    assert errors["role"] == "Choose one of the options."
+    assert "is not a town in the list" in errors["town"]
+    assert errors["phone"].startswith("Enter an Ethiopian mobile number")
+    assert errors["password"] == "Please include at least one digit; this password is too common."
+    assert anon.post("/signup", {"username": "selam", "role": "patient", "name": "Selam",
+                                 "town": "Adama", "phone": "0911223344", "password": "Strong2026",
+                                 "password2": "Strong2027"})[1]["errors"] == {
+        "password2": "The two passwords do not match."}
+
+
+def test_signup_creates_account_and_logs_in(anon, paths):
+    status, body = anon.post("/signup", {
+        "username": "Hawassa_HC", "role": "health_center", "name": "hawassa health center",
+        "town": "hawa", "phone": "0912345678", "password": "Clinic2026", "password2": "Clinic2026"})
+    assert status == 201
+    assert body["user"] == {**body["user"], "username": "hawassa_hc", "name": "Hawassa Health Center",
+                            "town": "Hawassa", "phone": "+251912345678"}
+    assert anon.get("/requests/mine")[0] == 200
+    assert AccountStore.from_file(paths["users"]).get("hawassa_hc").role == "health_center"
+
+
+# ------------------------------------------------------------- requests
+
+def test_review_validates_and_estimates_without_saving(user, app):
+    status, body = user.post("/requests/review", {
+        "specialty": "astrology", "town": "", "urgency": "7", "start": "9:10", "end": ""})
+    assert status == 400
+    assert "is not a specialty in the list" in body["errors"]["specialty"]
+    assert body["errors"]["town"] == "This field is required."
+    assert body["errors"]["urgency"] == "Choose one of the options."
+    assert body["errors"]["start"] == "Minutes must be :00, :15, :30 or :45."
+    assert body["errors"]["end"] == "This field is required."
+    status, body = user.post("/requests/review", {**REQUEST, "end": "09:15"})
+    assert body["errors"]["end"] == "A request must be at least 30 minutes long."
+
+    status, review = user.post("/requests/review", {**REQUEST, "specialty": "cardiology", "town": "adama"})
+    assert status == 200
+    assert review["doctors"] == 2 and review["nearest_km"] == 0 and review["time"] == "09:00–10:00"
+    assert review["fee_min"] <= review["fee_max"]
+    assert engine_of(app).requests_for("abebe") == []
+
+
+def test_submitted_request_is_saved_and_listed(user, paths):
+    status, body = user.post("/requests", REQUEST)
+    assert status == 201
+    assert "Request REQ-00051 submitted. It is number" in body["message"]
+    record = saved_request(paths, "REQ-00051")
+    assert (record["owner"], record["requester"], record["status"]) == ("abebe", "Patient", "waiting")
+    mine = user.get("/requests/mine")[1]["requests"]
+    assert mine[0]["id"] == "REQ-00051" and mine[0]["queue_position"] >= 1
+
+
+def test_request_survives_restart_then_gets_booked_and_rated(user, paths):
+    user.post("/requests", REQUEST)
+
+    restarted = make_app(paths)                       # brand-new server, same files
+    admin = Api(restarted)
+    admin.login(*ADMIN)
+    waiting = admin.get("/admin/requests?status=waiting")[1]["requests"]
+    assert any(r["id"] == "REQ-00051" for r in waiting)
+    while engine_of(restarted).request_info("REQ-00051")[1] == "waiting":
+        status, body = admin.post("/admin/process")
+        assert status == 200 and body["message"]
+
+    patient = Api(restarted)
+    patient.login(*PATIENT)
+    mine = patient.get("/requests/mine")[1]["requests"][0]
+    assert mine["status"] == "booked" and mine["doctor"]["name"] and mine["fee_etb"] > 0
+    status, body = patient.post("/requests/REQ-00051/rate", {"stars": "5"})
+    assert status == 200 and "average rating is now" in body["message"]
+    assert patient.post("/requests/REQ-00051/rate", {"stars": "4"})[0] == 409
+    assert patient.post("/requests/REQ-00051/rate", {"stars": "9"})[1]["errors"]["stars"].startswith(
+        "Give a whole number of stars")
+    assert saved_request(paths, "REQ-00051")["rating"] == 5
+
+
+def test_user_can_cancel_only_own_requests(user, app):
+    user.post("/requests", REQUEST)
+    assert user.post("/requests/REQ-00001/cancel")[0] == 404           # sample-data request
+    status, body = user.post("/requests/REQ-00051/cancel")
+    assert status == 200 and "removed from the queue" in body["message"]
+    assert body["request"]["status"] == "withdrawn"
+    assert user.post("/requests/REQ-00051/cancel")[0] == 409
+
+
+def test_find_doctors(user):
+    status, body = user.get("/doctors?specialty=pediatrics&town=Adama")
+    assert body["title"] == "Pediatrics doctors nearest to Adama"
+    distances = [d["distance_km"] for d in body["results"]]
+    assert distances == sorted(distances)
+    assert user.get("/doctors?q=a")[1]["errors"]["q"] == "Type at least 2 characters."
+    assert user.get("/doctors?q=moh-2021-00097")[1] == {"exact": "MOH-2021-00097"}
+    status, body = user.get("/doctors?q=selam")
+    assert status == 200 and all("selam" in d["name"].lower() for d in body["results"])
+    status, profile = user.get("/doctors/moh-2021-00097")
+    assert profile["doctor"]["license"] == "MOH-2021-00097" and profile["next_free"] == "08:00"
+    assert user.get("/doctors/MOH-0000-00000")[0] == 404
+
+
+def test_account_password_and_profile(user, paths):
+    status, body = user.post("/account/password", {"current_password": "nope",
+                                                    "new_password": "NewPass2027", "new_password2": "NewPass2027"})
+    assert body["errors"] == {"current_password": "The current password is wrong."}
+    status, body = user.post("/account/password", {"current_password": "Tadesse2026",
+                                                    "new_password": "NewPass2027", "new_password2": "NewPass2027"})
+    assert status == 200
+    status, body = user.post("/account/profile", {"town": "hawassa", "phone": "07 11 22 33 44"})
+    assert body["user"]["town"] == "Hawassa" and body["user"]["phone"] == "+251711223344"
+    assert AccountStore.from_file(paths["users"]).authenticate("abebe", "NewPass2027") is not None
+
+
+# ---------------------------------------------------------------- admin
+
+def test_admin_register_edit_remove_doctor(admin, paths):
+    status, body = admin.post("/admin/doctors", {
+        "license": "MOH-2015-00231x", "name": "d4wit", "specialty": "x", "town": "",
+        "rate": "50", "languages": [], "verified": "yes"})
+    errors = body["errors"]
+    assert status == 400
+    assert errors["license"].startswith("A license number is MOH-year-5 digits")
+    assert errors["name"].startswith("A name may contain only letters")
+    assert errors["languages"] == "Choose at least one language."
+    assert errors["rate"].startswith("The rate must be between 100 and 10,000")
+    assert errors["verified"] == "Say whether the license is verified."
+
+    doctor = {"license": "moh-2024-00777", "name": "meron alemu", "specialty": "oncology",
+              "town": "Bishoftu", "rate": "900", "languages": ["English", "Amharic"], "verified": True}
+    status, body = admin.post("/admin/doctors", doctor)
+    assert status == 201 and body["message"] == "Registered Dr. Meron Alemu (MOH-2024-00777)."
+    assert body["doctor"]["languages"] == ["Amharic", "English"]
+    assert admin.post("/admin/doctors", doctor)[1]["errors"]["license"].endswith("already registered.")
+    assert admin.get("/meta")[1]["specialties"]["Oncology"] == 1
+
+    status, body = admin.put("/admin/doctors/MOH-2024-00777", {
+        **doctor, "town": "Adama", "rate": "950", "languages": ["Amharic"]})
+    assert body["message"] == "Updated Dr. Meron Alemu: town, languages, rate."
+
+    status, body = admin.delete("/admin/doctors/MOH-2024-00777")
+    assert body["message"] == "Removed Dr. Meron Alemu (MOH-2024-00777)."
+    assert all(d["license"] != "MOH-2024-00777" for d in json.load(open(paths["state"]))["doctors"])
+    assert admin.delete("/admin/doctors/MOH-2024-00777")[0] == 404
+
+
+def test_admin_cancel_booking_updates_the_requester(user, admin, app):
+    user.post("/requests", REQUEST)
+    engine = engine_of(app)
+    while engine.request_info("REQ-00051")[1] == "waiting":
+        admin.post("/admin/process")
+    outcome = engine.request_info("REQ-00051")[2]
+    path = f"/admin/doctors/{outcome.doctor.license_number}/cancel-booking"
+    assert admin.post(path, {"start": "9", "end": "10"})[0] == 400
+    status, body = admin.post(path, {"start": outcome.start, "end": outcome.end})
+    assert status == 200 and body["message"].startswith("Cancelled")
+    assert user.get("/requests/mine")[1]["requests"][0]["status"] == "cancelled"
+    assert admin.post(path, {"start": outcome.start, "end": outcome.end})[0] == 404
+
+
+def test_admin_dashboard_lists_and_reset(user, admin, app):
+    user.post("/requests", REQUEST)
+    dash = admin.get("/admin/dashboard")[1]
+    assert dash["doctors"] == 100 and dash["pending_total"] == 51 and len(dash["queue"]) == 12
+    assert dash["queue"][0]["urgency_label"] == "Emergency"
+    assert admin.get("/admin/requests?status=bogus")[0] == 404
+    assert len(admin.get("/admin/requests")[1]["requests"]) == 51
+    assert len(admin.get("/admin/doctors?q=pedi")[1]["doctors"]) == 6
+    users = admin.get("/admin/users")[1]["users"]
+    assert {u["username"] for u in users} == {"admin", "abebe"}
+    assert "password_hash" not in json.dumps(users) and "salt" not in json.dumps(users)
+    assert "Demo data reset" in admin.post("/admin/reset")[1]["message"]
+    assert engine_of(app).requests_for("abebe") == []
+    assert admin.get("/admin/dashboard")[1]["pending_total"] == 50
+
+
+def test_frontend_is_served_with_history_fallback(app, paths, tmp_path):
+    client = app.test_client()
+    assert client.get("/").status_code == 503                  # not built in this temp dir
+    dist = tmp_path / "dist"
+    (dist / "assets").mkdir(parents=True)
+    (dist / "index.html").write_text("<div id=root></div>")
+    (dist / "assets" / "app.js").write_text("console.log(1)")
+    assert client.get("/admin/doctors").get_data(as_text=True) == "<div id=root></div>"
+    assert client.get("/assets/app.js").get_data(as_text=True) == "console.log(1)"
+
+
+# -------------------------------------------------------------- storage
+
+def test_storage_round_trip(paths):
+    engine = storage.open_engine(paths["state"])
+    for _ in range(5):
+        engine.process_next_request()
+    engine.withdraw_request(engine.pending_requests()[0].request_id)
+    before = storage.engine_to_dict(engine)
+    after = storage.engine_to_dict(storage.load_engine(paths["state"]))
+    before.pop("saved_at"), after.pop("saved_at")
+    assert before == after
+
+
+def test_damaged_state_file_is_reported(tmp_path):
+    path = tmp_path / "state.json"
+    path.write_text("{not json")
+    with pytest.raises(ValueError, match="not valid JSON"):
+        storage.load_engine(str(path))
+    path.write_text(json.dumps({"version": 99}))
+    with pytest.raises(ValueError, match="unsupported"):
+        storage.load_engine(str(path))

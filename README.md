@@ -20,7 +20,7 @@ It is the course project for **CoSc 2092 Data Structures and Algorithms**, Secti
 | Naive baselines, sample-data generator, shared test fixtures | — | Done |
 | Benchmarks and complexity report | — | Done ([results](benchmarks/results.md), [report](doc/phase3_report.md)) |
 
-321 tests pass (`pytest`), including end-to-end matching runs on the sample data and on 1,000 generated doctors. Test results and the performance analysis are in [doc/phase3_report.md](doc/phase3_report.md).
+341 tests pass (`pytest`), including end-to-end matching runs on the sample data and on 1,000 generated doctors. Test results and the performance analysis are in [doc/phase3_report.md](doc/phase3_report.md).
 
 ## Getting started
 
@@ -29,17 +29,32 @@ Requires Python 3.
 ```bash
 git clone https://github.com/BytePhilosopher/HakimLink.git
 cd HakimLink
-pip install -r requirements.txt
+pip install -r requirements.txt   # pytest and Flask
 pytest                      # run the test suite
-python main.py              # open the menu
+python main.py --web        # web app: open http://127.0.0.1:5000
+python main.py              # command-line app
+python main.py --reset      # put doctors and requests back to the sample data (accounts kept)
 python data/generate.py --doctors 500 --requests 200   # regenerate sample data (seeded)
 python -m benchmarks.benchmark --markdown benchmarks/results.md --plots benchmarks/plots
 python -m benchmarks.benchmark --quick                 # fast smoke run of every experiment
 ```
 
-Run commands from the project root. The menu also opens with `python -m hakimlink.cli` or `python hakimlink/cli.py`. Press `0`, Ctrl+C or Ctrl+D to exit.
+Run commands from the project root. In the command-line app, press `0`, Ctrl+C or Ctrl+D to exit.
 
-The app loads `data/doctors.json`, `data/towns.json` and `data/requests.json` at startup and opens on a start screen: **Log in**, **Create an account** or **Exit**.
+**Saved data.** The first start builds the state from the sample files (`data/doctors.json`, `data/towns.json`, `data/requests.json`). After that, every change is written to `data/state.json`: each request with its status and match result, every doctor with their bookings and ratings, and the activity log. A restart carries on where you left off, and the web and command-line apps share the same file, so a request made in one shows up in the other. Accounts are in `data/users.json`. `python main.py --reset`, or **Reset demo data** on the admin dashboard, returns doctors and requests to the sample data. `state.json` is runtime data and is not committed.
+
+**Web app** (`python main.py --web`). Users get a home page with their request counts and latest requests, a doctor finder (pick a specialty to list doctors nearest first by road, or search by name or license), doctor profiles with a timeline of the day's bookings, a request form with a review step (number of doctors, nearest distance, fee range) before anything is sent, a *My requests* table where they can cancel or rate, and an account page. Admins get a dashboard (counts, the request queue in heap order, a **Process next request** button, recent activity), all requests filtered by status, doctor registration, editing and removal, booking cancellation from a doctor's profile, the activity log and the account list. Forms show each error next to its field and keep what was typed. Every change is sent with a CSRF token, and logins lock for a minute after five failures.
+
+The web front end is a React app styled with Tailwind CSS (`frontend/`), talking to a JSON API in Flask (`hakimlink/web/`). The built app is committed in `hakimlink/web/dist/`, so `python main.py --web` works without Node. To change the front end you need Node 20 or later:
+
+```bash
+cd frontend
+npm install
+npm run dev      # http://localhost:5173 with live reload; run `python main.py --web` alongside it for the API
+npm run build    # rebuild hakimlink/web/dist/ before committing
+```
+
+**Command-line app** (`python main.py`). It opens on a start screen: **Log in**, **Create an account** or **Exit**.
 
 **Accounts.** Sign-up creates a **Patient**, **Clinic** or **Health Center** account with a username, name, home town, Ethiopian mobile number and password. The account type is used as the requester of every request, so it is never asked again. Accounts are saved in `data/users.json` as salted PBKDF2 password hashes, never as plain text. Admin accounts cannot be created by sign-up: the default admin is `admin` / `hakimlink2026`, and `python -m hakimlink.auth create-admin USERNAME` adds an admin or changes an admin's password.
 
@@ -59,7 +74,6 @@ The app loads `data/doctors.json`, `data/towns.json` and `data/requests.json` at
 | Hourly rate | whole ETB from 100 to 10,000 |
 | Stars | whole number 1-5 |
 
-Accounts are saved between runs. Requests and bookings live in memory and start again from `data/requests.json` each run.
 
 ## Project structure
 
@@ -78,13 +92,16 @@ hakimlink/
   naive.py             Naive list-based baselines for benchmarks and cross-checks
   auth.py              Accounts and roles: HashTable of usernames, salted password hashes
   validation.py        Input parsers (times, phone, license, names, passwords, list choices)
-  cli.py               Start screen, sign-up/login, user and admin menus
-data/                  Sample towns (15), doctors (100), requests (50), users.json (accounts); generate.py makes more
+  cli.py               Command-line app: start screen, sign-up/login, user and admin menus
+  storage.py           Saves and loads the whole state as data/state.json
+  web/                 Flask JSON API (__init__.py) and the built React app (dist/)
+frontend/              React + Tailwind CSS source for the web app (Vite); src/pages, src/components
+data/                  Sample towns (15), doctors (100), requests (50), users.json (accounts), state.json (saved state, created on first run); generate.py makes more
 tests/                 Unit tests, one file per component; shared fixtures in conftest.py
 benchmarks/            benchmark.py runs every experiment; bench_<component>.py per owner;
                        results.md and plots/ hold the latest results
 doc/                   Phase 3 report (single report: tests + complexity + performance), test output, task list, matching presentation notes
-main.py                Entry point: starts the CLI
+main.py                Entry point: CLI by default, --web for the web app, --reset
 ```
 
 ## How it works
@@ -184,4 +201,4 @@ Instructor: Mr. Nesredin.
 
 ## Limitations
 
-HakimLink is an academic prototype. License verification is simulated, town distances are approximate, and there is no payment integration or live traffic data.
+HakimLink is an academic prototype. License verification is simulated, town distances are approximate, and there is no payment integration or live traffic data. Bookings are times within a single day (no calendar dates). The web app runs on Flask's development server for local demos; it is not set up for public hosting.

@@ -65,6 +65,10 @@ class MatchingEngine:
         self._by_owner = HashTable()   # username -> [request ids], oldest first
         self._booking_of = HashTable() # (license, start, end) -> request id
         self._rated = HashTable()      # request id -> stars given by its owner
+        self._submitted = []           # request ids in submission order
+        # When set, the whole state is saved to this JSON file after every
+        # change (see hakimlink/storage.py).
+        self.autosave_path = None
 
     @classmethod
     def from_files(cls, doctors_path, towns_path, requests_path=None,
@@ -100,6 +104,7 @@ class MatchingEngine:
         self.specialty_trie.insert(doctor.specialty, doctor.license_number)
         for key in self._name_keys(doctor.name):
             self.name_trie.insert(key, doctor.license_number)
+        self._changed()
         return True
 
     @staticmethod
@@ -183,6 +188,7 @@ class MatchingEngine:
             changes["specialty"] = new_specialty
         for field_name, value in changes.items():
             setattr(doctor, field_name, value)
+        self._changed()
         return doctor
 
     def remove_doctor(self, license_number: str) -> Doctor:
@@ -214,6 +220,7 @@ class MatchingEngine:
                     "end": end,
                 })
             self.activity_log.add_head({"type": "removal", "doctor": doctor})
+        self._changed()
         return doctor
 
     def all_doctors(self) -> List[Doctor]:
@@ -290,6 +297,8 @@ class MatchingEngine:
                 owned = []
                 self._by_owner.put(request.owner, owned)
             owned.append(key)
+        self._submitted.append(key)
+        self._changed()
 
     def next_arrival_time(self) -> float:
         """An arrival time later than every request submitted so far."""
@@ -350,6 +359,7 @@ class MatchingEngine:
         key = str(request_id)
         if status == WAITING:
             self._status.put(key, WITHDRAWN)
+            self._changed()
             return WITHDRAWN
         if status == BOOKED:
             self.cancel_booking(outcome.doctor.license_number, outcome.start, outcome.end)
@@ -372,6 +382,7 @@ class MatchingEngine:
             raise ValueError(f"You already rated the doctor for request {key}.")
         average = self.rate_doctor(outcome.doctor.license_number, stars)
         self._rated.put(key, stars)
+        self._changed()
         return average
 
     def process_next_request(self) -> Optional[MatchResult]:
@@ -395,6 +406,7 @@ class MatchingEngine:
             self._booking_of.put((result.doctor.license_number, result.start, result.end), key)
         else:
             self._status.put(key, NOT_MATCHED)
+        self._changed()
         return result
 
     def _match(self, request: Request) -> MatchResult:
@@ -489,6 +501,7 @@ class MatchingEngine:
                 "start": start,
                 "end": end,
             })
+        self._changed()
         return True
 
     def _release_booking(self, license_number, start, end) -> None:
@@ -499,10 +512,46 @@ class MatchingEngine:
             self._booking_of.remove(key)
             self._status.put(request_id, CANCELLED)
 
+    def restore_request(self, request: Request, status: str,
+                        outcome: Optional[MatchResult] = None,
+                        rating: Optional[int] = None) -> None:
+        """Re-create a processed or withdrawn request from saved state.
+
+        Waiting requests are restored with submit_request instead, so they
+        go back into the heap; this records the rest without queueing them.
+        """
+        key = str(request.request_id)
+        self._requests.put(key, request)
+        self._status.put(key, status)
+        self._submitted.append(key)
+        if request.owner is not None:
+            owned = self._by_owner.get(request.owner)
+            if owned is None:
+                owned = []
+                self._by_owner.put(request.owner, owned)
+            owned.append(key)
+        if outcome is not None:
+            self._outcomes.put(key, outcome)
+            if status == BOOKED:
+                self._booking_of.put(
+                    (outcome.doctor.license_number, outcome.start, outcome.end), key)
+        if rating is not None:
+            self._rated.put(key, rating)
+
+    def submitted_requests(self) -> list:
+        """Every request ever submitted, oldest first, as request_info tuples."""
+        return [self.request_info(key) for key in self._submitted]
+
+    def _changed(self) -> None:
+        if self.autosave_path is not None:
+            from hakimlink import storage   # imported here: storage imports this module
+            storage.save_engine(self, self.autosave_path)
+
     def rate_doctor(self, license_number: str, stars: int) -> float:
         """Record a 1–5 star rating and return the doctor's new average."""
         doctor = self.doctor_table.get(license_number)
         if doctor is None:
             raise KeyError(f"No doctor registered with license {license_number!r}")
         doctor.add_rating(stars)
+        self._changed()
         return doctor.rating

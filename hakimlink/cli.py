@@ -830,7 +830,8 @@ def _session_loop(session):
 def run_cli(engine=None, activity_log=None, accounts=None):
     """Run the start screen and the menus until the person exits."""
     if engine is None:
-        engine = build_default_engine(activity_log=activity_log)
+        from hakimlink import storage
+        engine = storage.open_engine(activity_log=activity_log)
     if activity_log is None:
         activity_log = engine.activity_log
         if activity_log is None:
@@ -857,5 +858,4 @@ def run_cli(engine=None, activity_log=None, accounts=None):
 
 
 if __name__ == "__main__":
-    shared_log = DoublyLinkedList(capacity=100)
-    run_cli(engine=build_default_engine(activity_log=shared_log), activity_log=shared_log)
+    run_cli()

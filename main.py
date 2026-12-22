@@ -1,14 +1,44 @@
-"""HakimLink entry point: loads data and launches the menu-driven CLI."""
+"""HakimLink entry point.
 
-from hakimlink.cli import build_default_engine, run_cli
-from hakimlink.structures.linked_list import DoublyLinkedList
+    python main.py              # command-line app
+    python main.py --web        # web app at http://127.0.0.1:5000 (needs Flask)
+    python main.py --reset      # forget saved changes; start again from the sample data
+
+Both apps share data/state.json (doctors, requests, bookings) and
+data/users.json (accounts), so a request made in one shows up in the other.
+"""
+
+import argparse
+
+from hakimlink import storage
+from hakimlink.cli import run_cli
 
 
-def main():
-    log = DoublyLinkedList(capacity=100)
-    engine = build_default_engine(activity_log=log)
-    run_cli(engine=engine, activity_log=log)
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="HakimLink: find a licensed doctor near you.")
+    parser.add_argument("--web", action="store_true", help="run the web interface")
+    parser.add_argument("--port", type=int, default=5000, help="web port (default 5000)")
+    parser.add_argument("--reset", action="store_true",
+                        help="reset doctors and requests to the sample data first")
+    args = parser.parse_args(argv)
+
+    if args.reset:
+        storage.reset_state()
+        print("Saved state reset to the sample data (accounts kept).")
+
+    if args.web:
+        try:
+            from hakimlink.web import create_app
+        except ImportError:
+            print("The web interface needs Flask: pip install -r requirements.txt")
+            return 1
+        app = create_app()
+        print(f"HakimLink is running at http://127.0.0.1:{args.port}  (Ctrl+C to stop)")
+        app.run(host="127.0.0.1", port=args.port, debug=False, threaded=False)
+    else:
+        run_cli(engine=storage.open_engine())
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())
