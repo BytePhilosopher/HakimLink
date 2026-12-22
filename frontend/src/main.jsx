@@ -64,7 +64,6 @@ function App() {
         <Route path="admin" element={<Guard role="admin"><Dashboard /></Guard>} />
         <Route path="admin/requests" element={<Guard role="admin"><Requests /></Guard>} />
         <Route path="admin/doctors" element={<Guard role="admin"><Doctors /></Guard>} />
-        <Route path="admin/doctors/new" element={<Guard role="admin"><DoctorForm /></Guard>} />
         <Route path="admin/doctors/:license/edit" element={<Guard role="admin"><DoctorForm /></Guard>} />
         <Route path="admin/doctor-signups" element={<Guard role="admin"><DoctorSignups /></Guard>} />
         <Route path="admin/activity" element={<Guard role="admin"><Activity /></Guard>} />

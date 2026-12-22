@@ -24,16 +24,16 @@ import sys
 if __package__ in (None, ""):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from hakimlink import matching
+from hakimlink import matching, registration
 from hakimlink.auth import (
     DEFAULT_USERS_PATH, ROLE_LABELS, SIGNUP_ROLES, AccountStore,
 )
 from hakimlink.matching import MatchingEngine
-from hakimlink.models import Doctor, Request
+from hakimlink.models import Request
 from hakimlink.structures import graph as town_graph
 from hakimlink.structures.linked_list import DoublyLinkedList
 from hakimlink.validation import (
-    LICENSE_RULES, PASSWORD_RULES, PHONE_RULES, TIME_RULES, USERNAME_RULES,
+    PASSWORD_RULES, PHONE_RULES, TIME_RULES, USERNAME_RULES,
     check_duration, check_password, clean, format_time, parse_doctor_name,
     parse_license, parse_organization_name, parse_person_name, parse_phone,
     parse_rate, parse_search_text, parse_specialty_name, parse_stars,
@@ -74,7 +74,7 @@ USER_MENU = [
     ("0", "Log out"),
 ]
 ADMIN_MENU = [
-    ("1", "Register a doctor"),
+    ("1", "Review doctor sign-ups"),
     ("2", "Remove a doctor"),
     ("3", "Update a doctor"),
     ("4", "Find a doctor"),
@@ -131,16 +131,18 @@ def _towns():
 _NO_DEFAULT = object()
 
 
-def _ask(prompt, parse, default=_NO_DEFAULT, allow_cancel=True):
+def _ask(prompt, parse, default=_NO_DEFAULT, allow_cancel=True, keep_case=False):
     """Ask until ``parse`` accepts the answer, and return what it returns.
 
-    The answer is lowercased and trimmed first. Enter returns ``default``
-    when one is given. "cancel" raises ActionCancelled (not in menus).
+    The answer is lowercased and trimmed first (``keep_case`` only trims, for
+    free text someone else will read). Enter returns ``default`` when one is
+    given. "cancel" raises ActionCancelled (not in menus).
     """
     hint = f" Try again, or type '{CANCEL_WORD}' to go back." if allow_cancel else " Try again."
     while True:
-        answer = clean(input(prompt))
-        if allow_cancel and answer == CANCEL_WORD:
+        raw = input(prompt)
+        answer = " ".join(raw.split()) if keep_case else clean(raw)
+        if allow_cancel and answer.lower() == CANCEL_WORD:
             raise ActionCancelled
         if not answer and default is not _NO_DEFAULT:
             return default
@@ -598,36 +600,45 @@ def _my_account(session):
 
 # ------------------------------------------------------------ admin side
 
-def _register_doctor(session):
-    engine = session.engine
-    print("\nRegister a doctor (type 'cancel' at any question to go back).")
-
-    def new_license(answer):
-        license_number = parse_license(answer)
-        if engine.find_doctor(license_number) is not None:
-            raise ValueError(f"license {license_number} is already registered.")
-        return license_number
-
-    license_number = _ask(f"License number ({LICENSE_RULES}): ", new_license)
-    name = _ask("Doctor's full name (e.g. Selam Tesfaye): ", parse_doctor_name)
-    specialty = _ask_specialty(engine)
-    town = _ask_town("Town where the doctor works (number or name)")
-    print("Languages the doctor speaks (numbers or names, separated by commas):")
-    languages = _ask_languages(["Amharic"])
-    rate = _ask("Hourly rate in ETB (e.g. 600): ", parse_rate)
-    verified = _ask("Has the license been verified with the Ministry of Health? (y/n): ",
-                    parse_yes_no)
-
-    doctor = Doctor(license_number=license_number, name=name, specialty=specialty, town=town,
-                    rate=rate, languages=languages, verified=verified)
-    print("\nNew doctor:")
-    print(f"  {_doctor_line(doctor)} | {', '.join(languages)}")
-    if not _confirm("Register this doctor?"):
-        print("Nothing registered.")
+def _review_signups(session):
+    """Verify doctors who signed up on the web: approve after checking the license, or reject."""
+    engine, accounts = session.engine, session.accounts
+    print("\nReview doctor sign-ups (type 'cancel' to go back).")
+    waiting = registration.pending_signups(accounts)
+    if not waiting:
+        print("No doctors are waiting for review. Doctors register themselves in the web app.")
         return
-    if not engine.register_doctor(doctor):
-        raise ValueError(f"license {license_number} is already registered.")
-    print(f"Registered {doctor.name} ({doctor.license_number}).")
+    for number, account in enumerate(waiting, start=1):
+        app = account.application
+        print(f"{number:>3}) {account.name}  {account.license}  {app['specialty']}, "
+              f"{account.town}  (sent {app['submitted'][:10]})")
+    account = _ask("Number of the sign-up to review: ", lambda answer: _pick_number(answer, waiting))
+    app = account.application
+    print(f"\n  Name:       {account.name}   (username {account.username})")
+    print(f"  License:    {account.license}")
+    print(f"  Specialty:  {app['specialty']}")
+    print(f"  Town:       {account.town}")
+    print(f"  Phone:      {account.phone}")
+    print(f"  Languages:  {', '.join(app['languages'])}")
+    print(f"  Rate:       {app['rate']:g} ETB per hour")
+    existing = engine.find_doctor(account.license)
+    if existing is not None:
+        print(f"  Note: this license is already in the registry as {existing.name} "
+              f"({existing.specialty}, {existing.town}); approving links and updates it.")
+
+    decision = _choose("Decision: ", ["Approve", "Reject", "Decide later"], "decision", columns=3)
+    if decision == "Approve":
+        if not _confirm(f"Did you check license {account.license} in the Ministry of Health records?"):
+            print("Not approved. Check the license first, then review this sign-up again.")
+            return
+        registration.approve(engine, accounts, account.username, session.account.username)
+        print(f"Verified {account.name} ({account.license}). Patients can now be matched to them.")
+    elif decision == "Reject":
+        reason = _ask("Reason the doctor will see: ", registration.clean_reason, keep_case=True)
+        registration.reject(accounts, account.username, session.account.username, reason)
+        print(f"Rejected. {account.name} will see the reason and can send their details again.")
+    else:
+        print("Left for later.")
 
 
 def _ask_specialty(engine, default=_NO_DEFAULT):
@@ -784,7 +795,7 @@ USER_ACTIONS = {
     "4": _cancel_request, "5": _rate_doctor, "6": _my_account,
 }
 ADMIN_ACTIONS = {
-    "1": _register_doctor, "2": _remove_doctor, "3": _update_doctor,
+    "1": _review_signups, "2": _remove_doctor, "3": _update_doctor,
     "4": _find_doctor, "5": _process_next, "6": _request_queue,
     "7": _doctor_profile, "8": _cancel_booking, "9": _activity_log,
     "10": _user_accounts,

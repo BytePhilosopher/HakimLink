@@ -69,7 +69,7 @@ export default function Dashboard() {
         actions={<>
           <Button busy={busy === "process"} disabled={!data.pending_total || busy} onClick={processNext}>Match next request</Button>
           <Button variant="secondary" busy={busy === "all"} disabled={!data.pending_total || busy} onClick={processAll}>Match everyone waiting</Button>
-          <ButtonLink variant="secondary" to="/admin/doctors/new">+ Register a doctor</ButtonLink>
+          <ButtonLink variant="secondary" to="/admin/doctor-signups">Verify doctor sign-ups</ButtonLink>
         </>}
       />
 

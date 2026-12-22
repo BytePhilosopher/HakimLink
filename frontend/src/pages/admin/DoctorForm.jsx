@@ -1,32 +1,29 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { Button, Card, Field, FormAlert, Loading, LoadError, SelectInput, TextInput } from "../../components/ui.jsx";
-import { get, post, put } from "../../lib/api.js";
+import { get, put } from "../../lib/api.js";
 import { useApp, useToast } from "../../lib/app.jsx";
 
-const EMPTY = { license: "", name: "", specialty: "", town: "", rate: "", languages: ["Amharic"], verified: true };
-
+/** Admin corrections to a registered doctor. New doctors register themselves and are verified on "Doctor sign-ups". */
 export default function DoctorForm() {
   const { license } = useParams();
-  const editing = Boolean(license);
   const { meta, refreshMeta } = useApp();
   const notify = useToast();
   const navigate = useNavigate();
-  const [form, setForm] = useState(editing ? null : EMPTY);
+  const [form, setForm] = useState(null);
   const [loadError, setLoadError] = useState(null);
   const [errors, setErrors] = useState({});
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    if (!editing) return;
     get(`/doctors/${encodeURIComponent(license)}`)
       .then(({ doctor }) => setForm({
         license: doctor.license, name: doctor.name.replace(/^Dr\. /, ""), specialty: doctor.specialty,
         town: doctor.town, rate: String(doctor.rate), languages: doctor.languages, verified: doctor.verified,
       }))
       .catch(setLoadError);
-  }, [editing, license]);
+  }, [license]);
 
   if (loadError) return <LoadError error={loadError} />;
   if (!form) return <Loading />;
@@ -40,7 +37,7 @@ export default function DoctorForm() {
     setBusy(true);
     setError(null);
     try {
-      const res = editing ? await put(`/admin/doctors/${license}`, form) : await post("/admin/doctors", form);
+      const res = await put(`/admin/doctors/${license}`, form);
       notify(res.message);
       await refreshMeta();
       navigate(`/doctors/${res.doctor.license}`);
@@ -55,14 +52,10 @@ export default function DoctorForm() {
   return (
     <div className="mx-auto max-w-2xl">
       <Card>
-        <h1 className="text-2xl font-bold text-slate-900">{editing ? `Edit Dr. ${form.name}` : "Register a doctor"}</h1>
-        {editing && <p className="mt-1 text-sm text-slate-500">License {form.license} cannot be changed.</p>}
+        <h1 className="text-2xl font-bold text-slate-900">Edit Dr. {form.name}</h1>
+        <p className="mt-1 text-sm text-slate-500">License {form.license} cannot be changed.</p>
         <form onSubmit={submit} className="mt-6 space-y-5" noValidate>
           <FormAlert error={error} />
-          {!editing && (
-            <TextInput label="License number" name="license" value={form.license} onChange={set("license")}
-              error={errors.license} placeholder="MOH-2019-04517" hint={`${meta.rules.license}.`} />
-          )}
           <div className="grid gap-5 sm:grid-cols-2">
             <TextInput label="Full name" name="name" value={form.name} onChange={set("name")} error={errors.name}
               placeholder="e.g. Selam Tesfaye" hint={'"Dr." is added for you.'} />
@@ -93,7 +86,7 @@ export default function DoctorForm() {
             </div>
           </Field>
           <div className="flex gap-2">
-            <Button type="submit" busy={busy}>{editing ? "Save changes" : "Register doctor"}</Button>
+            <Button type="submit" busy={busy}>Save changes</Button>
             <Button type="button" variant="secondary" onClick={() => navigate(-1)}>Cancel</Button>
           </div>
         </form>

@@ -36,12 +36,12 @@ import time
 from flask import Flask, g, jsonify, request, send_from_directory, session
 from werkzeug.exceptions import HTTPException
 
-from hakimlink import matching, notifications, storage
+from hakimlink import matching, notifications, registration, storage
 from hakimlink.auth import (
     APPROVED, DEFAULT_USERS_PATH, PENDING, REJECTED, REMOVED, ROLE_LABELS, SIGNUP_ROLES,
     AccountStore,
 )
-from hakimlink.models import Doctor, Request
+from hakimlink.models import Request
 from hakimlink.structures import graph as town_graph
 from hakimlink.validation import (
     LICENSE_RULES, PASSWORD_RULES, PHONE_RULES, TIME_RULES, USERNAME_RULES,
@@ -1020,17 +1020,11 @@ def create_app(engine=None, accounts=None, state_path=storage.DEFAULT_STATE_PATH
             doctors = g.engine.all_doctors()
         return {"doctors": [doctor_json(d) for d in doctors]}
 
-    def parse_doctor(data, new):
+    def parse_doctor(data):
+        """An admin's corrections to a registered doctor (doctors join by signing up)."""
         engine = g.engine
         errors = FormErrors()
         values = {}
-        if new:
-            def new_license(raw):
-                license_number = parse_license(raw)
-                if engine.find_doctor(license_number) is not None:
-                    raise ValueError(f"license {license_number} is already registered.")
-                return license_number
-            values["license_number"] = errors.check("license", new_license, data.get("license"))
         values["name"] = errors.check("name", parse_doctor_name, data.get("name"))
         known = {name.lower(): name for name in engine.specialties()}
 
@@ -1055,20 +1049,11 @@ def create_app(engine=None, accounts=None, state_path=storage.DEFAULT_STATE_PATH
         errors.raise_if_any()
         return values
 
-    @app.post("/api/admin/doctors")
-    @login_required("admin")
-    def admin_create_doctor():
-        doctor = Doctor(**parse_doctor(body(), new=True))
-        if not g.engine.register_doctor(doctor):
-            raise ApiError(400, errors={"license": "This license is already registered."})
-        return {"doctor": doctor_json(doctor),
-                "message": f"Registered {doctor.name} ({doctor.license_number})."}, 201
-
     @app.put("/api/admin/doctors/<license_number>")
     @login_required("admin")
     def admin_update_doctor(license_number):
         doctor = find_doctor_or_404(license_number)
-        values = parse_doctor(body(), new=False)
+        values = parse_doctor(body())
         changes = {k: v for k, v in values.items() if v != getattr(doctor, k)}
         if changes:
             g.engine.update_doctor(doctor.license_number, **changes)
@@ -1140,46 +1125,35 @@ def create_app(engine=None, accounts=None, state_path=storage.DEFAULT_STATE_PATH
         return {"counts": counts, "labels": APPLICATION_LABELS,
                 "signups": [application_json(a, g.engine) for a in chosen]}
 
-    def pending_signup_or_error(username):
-        account = g.accounts.get(username.lower())
-        if account is None or not account.is_doctor:
-            raise ApiError(404, "No doctor sign-up with that username.")
-        if account.doctor_status != PENDING:
-            raise ApiError(409, f"This sign-up is already {APPLICATION_LABELS[account.doctor_status].lower()}.")
-        return account
+    def review(action, username):
+        """Run a registration review step; map its errors to API errors."""
+        try:
+            return action()
+        except KeyError:
+            raise ApiError(404, "No doctor sign-up with that username.") from None
+        except ValueError as exc:
+            raise ApiError(409, str(exc)) from None
 
     @app.post("/api/admin/doctor-signups/<username>/approve")
     @login_required("admin")
     def admin_approve_doctor(username):
-        account = pending_signup_or_error(username)
         if body().get("license_checked") is not True:
             raise ApiError(400, errors={"license_checked":
                                         "Confirm that you checked the license first."})
-        app_data = account.application
-        fields = {"name": account.name, "specialty": app_data["specialty"], "town": account.town,
-                  "rate": app_data["rate"], "languages": list(app_data["languages"])}
-        if g.engine.find_doctor(account.license) is not None:
-            g.engine.update_doctor(account.license, **fields, verified=True)
-        else:
-            g.engine.register_doctor(Doctor(license_number=account.license, verified=True, **fields))
-        app_data.update(status=APPROVED, note="", reviewed=_now(), reviewed_by=g.account.username)
-        g.accounts.save()
+        account = review(lambda: registration.approve(g.engine, g.accounts, username,
+                                                      g.account.username), username)
         state.notify_doctor_decision(account)
-        return {"message": f"Approved {account.name} ({account.license}). They can now be booked.",
+        return {"message": f"Verified {account.name} ({account.license}). They can now be booked.",
                 "signup": application_json(account, g.engine)}
 
     @app.post("/api/admin/doctor-signups/<username>/reject")
     @login_required("admin")
     def admin_reject_doctor(username):
-        account = pending_signup_or_error(username)
-        reason = " ".join(str(body().get("reason") or "").split())
-        if not 10 <= len(reason) <= 300:
-            raise ApiError(400, errors={"reason": "Tell the doctor why, in 10 to 300 characters."})
-        if reason[-1] not in ".!?":
-            reason += "."
-        account.application.update(status=REJECTED, note=reason, reviewed=_now(),
-                                   reviewed_by=g.account.username)
-        g.accounts.save()
+        errors = FormErrors()
+        errors.check("reason", registration.clean_reason, body().get("reason"))
+        errors.raise_if_any()
+        account = review(lambda: registration.reject(g.accounts, username, g.account.username,
+                                                     body().get("reason")), username)
         state.notify_doctor_decision(account)
         return {"message": f"Sent {account.name} the reason. They can correct it and send it again.",
                 "signup": application_json(account, g.engine)}

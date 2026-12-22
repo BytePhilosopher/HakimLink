@@ -295,33 +295,41 @@ def test_my_account_change_password_town_and_phone(run, accounts):
 
 # -------------------------------------------------------------- admin side
 
-def test_admin_register_validates_every_field(run, engine):
+def _doctor_signup(accounts, username="drkassa", license_number="MOH-2020-00077",
+                   submitted="2026-12-22T09:00:00"):
+    return accounts.create(
+        username, "Kassa2026x", "doctor", name="Dr. Kassa Alemu", town="Adama",
+        phone="+251911000333", license=license_number,
+        application={"specialty": "Neurology", "languages": ["Amharic", "English"],
+                     "rate": 800, "status": "pending", "note": "",
+                     "submitted": submitted, "reviewed": None, "reviewed_by": None})
+
+
+def test_admin_reviews_doctor_signups_instead_of_registering(run, engine, accounts):
+    out = run([*ADMIN, "1", "0", "0"])
+    assert "Register a doctor" not in out
+    assert "No doctors are waiting for review." in out
+
+    _doctor_signup(accounts)
+    _doctor_signup(accounts, "drabel", "MOH-2020-00088", "2026-12-22T11:00:00")
     out = run([
-        *ADMIN, "1",
-        "MOH-NEW-1", "moh-2015-00231", "moh-2020-00077",   # format, duplicate, ok
-        "d4wit", "dr. kassa alemu",
-        "99", "neuro1ogy", "neurology",                    # bad number, bad name, new
-        "paris", "2",
-        "1,,2", "1, english",
-        "99", "abc", "800",
-        "maybe", "y",
-        "y",
+        *ADMIN,
+        "1", "9", "1", "1", "n",                     # bad number; approve but not checked
+        "1", "1", "1", "y",                          # approve after checking
+        "1", "1", "2", "short", "License not found in the MOH records",
+        "1",
         *LOGOUT_EXIT,
     ])
-    assert "a license number is MOH-year-5 digits" in out
-    assert "license MOH-2015-00231 is already registered." in out
-    assert "a name may contain only letters" in out
-    assert "choose a number from 1 to 3." in out
-    assert "a specialty may contain only letters" in out
-    assert "'paris' is not a town in the list" in out
-    assert "separate choices with single commas" in out
-    assert "the rate must be between 100 and 10,000 ETB per hour." in out
-    assert "the rate must be a whole number of birr" in out
-    assert "Registered Dr. Kassa Alemu (MOH-2020-00077)." in out
+    assert "type a number from 1 to 2." in out
+    assert "Not approved. Check the license first" in out
+    assert "Verified Dr. Kassa Alemu (MOH-2020-00077)." in out
     doctor = engine.find_doctor("MOH-2020-00077")
-    assert (doctor.specialty, doctor.town, doctor.languages) == (
-        "Neurology", "Adama", ["Amharic", "English"])
+    assert doctor.verified and (doctor.specialty, doctor.town, doctor.rate) == ("Neurology", "Adama", 800)
     assert engine.search_doctors("neuro")[0] is doctor
+    assert "tell the doctor why, in 10 to 300 characters." in out
+    assert accounts.get("drabel").application["note"] == "License not found in the MOH records."
+    assert engine.find_doctor("MOH-2020-00088") is None
+    assert out.count("No doctors are waiting for review.") == 1
 
 
 def test_admin_remove_doctor_cancels_patient_bookings(run, engine):

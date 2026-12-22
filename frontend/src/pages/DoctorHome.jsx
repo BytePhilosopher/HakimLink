@@ -119,7 +119,7 @@ function VisitCard({ visit: v, onChanged }) {
         <Badge tone={v.urgency_label}>{v.urgency_label}</Badge>
       </div>
       <div className="mt-4 grid gap-1 rounded-lg bg-slate-50 px-4 py-3 text-sm sm:grid-cols-2">
-        <p><span className="text-slate-500">Patient:</span> <strong>{v.patient.name}</strong> ({v.patient.type})</p>
+        <p><span className="text-slate-500">{v.patient.type === "Health Center" ? "Health center" : v.patient.type}:</span> <strong>{v.patient.name}</strong></p>
         <p><span className="text-slate-500">Phone:</span>{" "}
           {v.patient.phone ? <a href={`tel:${v.patient.phone}`} className="font-semibold text-brand-700 hover:underline">{v.patient.phone}</a> : "—"}
         </p>

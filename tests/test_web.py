@@ -274,34 +274,29 @@ def test_account_password_and_profile(user, paths):
 
 # ---------------------------------------------------------------- admin
 
-def test_admin_register_edit_remove_doctor(admin, paths):
-    status, body = admin.post("/admin/doctors", {
-        "license": "MOH-2015-00231x", "name": "d4wit", "specialty": "x", "town": "",
-        "rate": "50", "languages": [], "verified": "yes"})
+def test_admin_verifies_doctors_but_cannot_register_them(admin, app, paths):
+    doctor = {"license": "MOH-2024-00777", "name": "meron alemu", "specialty": "Cardiology",
+              "town": "Bishoftu", "rate": "900", "languages": ["English", "Amharic"], "verified": True}
+    assert admin.post("/admin/doctors", doctor)[0] in (404, 405)   # doctors sign up themselves
+    assert engine_of(app).find_doctor("MOH-2024-00777") is None
+
+    license_number = engine_of(app).all_doctors()[0].license_number
+    path = f"/admin/doctors/{license_number}"
+    status, body = admin.put(path, {"name": "d4wit", "specialty": "x", "town": "",
+                                    "rate": "50", "languages": [], "verified": "yes"})
     errors = body["errors"]
     assert status == 400
-    assert errors["license"].startswith("A license number is MOH-year-5 digits")
     assert errors["name"].startswith("A name may contain only letters")
     assert errors["languages"] == "Choose at least one language."
     assert errors["rate"].startswith("The rate must be between 100 and 10,000")
     assert errors["verified"] == "Say whether the license is verified."
 
-    doctor = {"license": "moh-2024-00777", "name": "meron alemu", "specialty": "oncology",
-              "town": "Bishoftu", "rate": "900", "languages": ["English", "Amharic"], "verified": True}
-    status, body = admin.post("/admin/doctors", doctor)
-    assert status == 201 and body["message"] == "Registered Dr. Meron Alemu (MOH-2024-00777)."
-    assert body["doctor"]["languages"] == ["Amharic", "English"]
-    assert admin.post("/admin/doctors", doctor)[1]["errors"]["license"].endswith("already registered.")
-    assert admin.get("/meta")[1]["specialties"]["Oncology"] == 1
-
-    status, body = admin.put("/admin/doctors/MOH-2024-00777", {
-        **doctor, "town": "Adama", "rate": "950", "languages": ["Amharic"]})
-    assert body["message"] == "Updated Dr. Meron Alemu: town, languages, rate."
-
-    status, body = admin.delete("/admin/doctors/MOH-2024-00777")
-    assert body["message"] == "Removed Dr. Meron Alemu (MOH-2024-00777)."
-    assert all(d["license"] != "MOH-2024-00777" for d in json.load(open(paths["state"]))["doctors"])
-    assert admin.delete("/admin/doctors/MOH-2024-00777")[0] == 404
+    status, body = admin.put(path, {**doctor, "name": "meron alemu", "town": "Adama"})
+    assert status == 200 and body["message"].startswith("Updated Dr. Meron Alemu:")
+    status, body = admin.delete(path)
+    assert body["message"].startswith("Removed Dr. Meron Alemu")
+    assert all(d["license"] != license_number for d in json.load(open(paths["state"]))["doctors"])
+    assert admin.delete(path)[0] == 404
 
 
 def test_admin_cancel_booking_updates_the_requester(user, admin, app):
