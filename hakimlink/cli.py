@@ -1,51 +1,85 @@
-"""Menu-driven command-line interface.
+"""Menu-driven command-line interface with user and admin roles.
 
-1) Register doctor 2) Search doctor 3) Submit request 4) Process next request
-5) View schedule 6) Cancel booking 7) Reports 8) Update doctor 9) Rate doctor
-0) Exit
+The CLI opens on a login screen:
+
+    1) Continue as user   - search doctors, submit a request, view a
+                            schedule, rate a doctor
+    2) Log in as admin    - username and password, then register, remove
+                            and update doctors, process the request queue,
+                            cancel bookings and view reports
+    0) Exit
+
+Every prompt validates its input. A bad answer prints the reason and asks
+again; typing "cancel" at any prompt abandons the current action.
 
 Owner: Zufan Fekadie
 """
 
+import datetime
+import getpass
+import math
 import os
+import re
 import sys
 
 if __package__ in (None, ""):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from hakimlink.data_loader import load_doctors, load_requests, load_towns
+from hakimlink.auth import DEFAULT_ADMINS_PATH, AdminStore
 from hakimlink.matching import MatchingEngine
 from hakimlink.models import Doctor, Request
-from hakimlink.structures import min_heap
-from hakimlink.structures.hash_table import HashTable
+from hakimlink.structures import graph as town_graph
 from hakimlink.structures.linked_list import DoublyLinkedList
-from hakimlink.structures.trie import Trie
 
 
-MENU_TEXT = """
-=== HakimLink CLI ===
-1) Register doctor
-2) Search doctor
-3) Submit request
-4) Process next request
-5) View schedule
-6) Cancel booking
-7) Reports
-8) Update doctor
-9) Rate doctor
+MAX_LOGIN_ATTEMPTS = 3
+CANCEL_WORD = "cancel"
+URGENCY_LABELS = {0: "Emergency", 1: "Urgent", 2: "Routine"}
+REQUESTER_TYPES = ("Patient", "Clinic", "Health Center")
+MAX_RATE_ETB = 100_000
+
+LOGIN_MENU = """
+=== HakimLink ===
+1) Continue as user
+2) Log in as admin
 0) Exit
 """
 
+USER_MENU = """
+=== HakimLink: User ===
+1) Search doctors
+2) Submit a request
+3) View a doctor's schedule
+4) Rate a doctor
+0) Log out
+"""
 
-def print_menu():
-    """Display the main CLI menu."""
-    print(MENU_TEXT.strip())
+ADMIN_MENU = """
+=== HakimLink: Admin ===
+1) Register doctor
+2) Remove doctor
+3) Update doctor
+4) Search doctors
+5) Process next request
+6) View a doctor's schedule
+7) Cancel a booking
+8) Reports
+0) Log out
+"""
 
+
+class ActionCancelled(Exception):
+    """The person typed 'cancel': drop the current action and show the menu."""
+
+
+# ------------------------------------------------------------- formatting
 
 def _format_hour(hour):
     """Format numeric hour (e.g. 14 or 14.5) as HH:MM."""
     whole = int(hour)
     minutes = int(round((hour - whole) * 60))
+    if minutes == 60:
+        whole, minutes = whole + 1, 0
     return f"{whole:02d}:{minutes:02d}"
 
 
@@ -59,6 +93,9 @@ def format_log_event(event):
     kind = event.get("type", "event")
     doctor = event.get("doctor")
     doc_name = getattr(doctor, "name", str(doctor)) if doctor is not None else "Unknown doctor"
+    if kind == "removal":
+        return f"REMOVED {doc_name} ({getattr(doctor, 'license_number', '?')})"
+
     start = event.get("start")
     end = event.get("end")
     slot = (
@@ -79,6 +116,16 @@ def format_log_event(event):
     return f"{kind.upper()} {doc_name} {slot}"
 
 
+def _print_doctor(doc):
+    status = "verified" if doc.verified else "not verified"
+    print(
+        f"- {doc.name} ({doc.license_number}) | {doc.specialty} | "
+        f"{doc.town} | Rating: {doc.rating:.1f} | {doc.rate:g} ETB/hr | {status}"
+    )
+
+
+# ------------------------------------------------------------ engine setup
+
 def build_default_engine(
     doctors_path="data/doctors.json",
     towns_path="data/towns.json",
@@ -88,53 +135,9 @@ def build_default_engine(
     """Load data files and build a MatchingEngine."""
     if activity_log is None:
         activity_log = DoublyLinkedList(capacity=100)
-
-    if hasattr(MatchingEngine, "from_files"):
-        return MatchingEngine.from_files(
-            doctors_path, towns_path, requests_path, activity_log=activity_log
-        )
-
-    load_towns(towns_path)
-    raw_doctors = load_doctors(doctors_path)
-    raw_requests = load_requests(requests_path)
-
-    doctor_table = HashTable()
-    specialty_trie = Trie()
-    for license_no in _iter_raw_keys(raw_doctors):
-        doc_dict = raw_doctors.get(license_no)
-        doc = Doctor(
-            license_number=doc_dict["license"],
-            name=doc_dict["name"],
-            specialty=doc_dict["specialty"],
-            town=doc_dict["town"],
-            rate=doc_dict["rate"],
-            languages=doc_dict.get("languages", []),
-            verified=doc_dict.get("verified", True),
-            rating=doc_dict.get("rating", 0.0),
-        )
-        doctor_table.register(doc.license_number, doc)
-        specialty_trie.insert(doc.specialty, doc.license_number)
-
-    engine = MatchingEngine(
-        request_heap=min_heap.create_heap(),
-        specialty_trie=specialty_trie,
-        doctor_table=doctor_table,
-        activity_log=activity_log,
+    return MatchingEngine.from_files(
+        doctors_path, towns_path, requests_path, activity_log=activity_log
     )
-    for r in raw_requests:
-        engine.submit_request(
-            Request(
-                request_id=r["request_id"],
-                requester=r.get("requester", "Clinic"),
-                town=r["town"],
-                specialty=r["specialty"],
-                urgency=r["urgency"],
-                start=r["start"],
-                end=r["end"],
-                arrival_time=r.get("arrival_time", 0),
-            )
-        )
-    return engine
 
 
 def _iter_raw_keys(hash_table):
@@ -146,89 +149,266 @@ def _iter_raw_keys(hash_table):
             node = node.next
 
 
-def _prompt_non_empty(prompt):
-    val = input(prompt).strip()
-    if not val:
-        raise ValueError("Input cannot be empty.")
-    return val
+def _known_towns():
+    """Towns in the loaded road network, in file order."""
+    return list(town_graph.towns)
 
 
-def _prompt_float(prompt):
-    raw = input(prompt).strip()
+def _known_specialties(engine):
+    """lowercase specialty -> spelling used by registered doctors."""
+    specialties = {}
+    for license_number in _iter_raw_keys(engine.doctor_table):
+        doctor = engine.doctor_table.get(license_number)
+        specialties.setdefault(doctor.specialty.lower(), doctor.specialty)
+    return specialties
+
+
+# ---------------------------------------------------------------- parsers
+#
+# Each parser turns raw text into a value or raises ValueError with a
+# message that tells the person what a valid answer looks like.
+
+LICENSE_PATTERN = re.compile(r"^MOH-(\d{4})-(\d{5})$")
+NAME_PATTERN = re.compile(r"^[A-Za-z][A-Za-z .'-]*$")
+SPECIALTY_PATTERN = re.compile(r"^[A-Za-z][A-Za-z &/-]*$")
+LANGUAGE_PATTERN = re.compile(r"^[A-Za-z][A-Za-z '-]*$")
+HOUR_PATTERN = re.compile(r"^(\d{1,2})(?::(\d{2})|\.(\d+))?$")
+SEARCH_PATTERN = re.compile(r"^[A-Za-z0-9 .'&/-]+$")
+
+
+def _collapse_spaces(text):
+    return " ".join(text.split())
+
+
+def parse_new_license(raw):
+    """A license for a new doctor: MOH-YYYY-NNNNN, e.g. MOH-2019-04517."""
+    license_number = raw.strip().upper()
+    match = LICENSE_PATTERN.match(license_number)
+    if not match:
+        raise ValueError("a license number looks like MOH-2019-04517 (MOH-year-5 digits).")
+    year = int(match.group(1))
+    this_year = datetime.date.today().year
+    if not 1950 <= year <= this_year:
+        raise ValueError(f"the license year must be between 1950 and {this_year}.")
+    return license_number
+
+
+def parse_doctor_name(raw):
+    """2-60 characters: letters, spaces, dots, apostrophes and hyphens."""
+    name = _collapse_spaces(raw)
+    if not 2 <= len(name) <= 60:
+        raise ValueError("a name must be 2 to 60 characters long.")
+    if not NAME_PATTERN.match(name):
+        raise ValueError("a name may contain only letters, spaces, dots, ' and -.")
+    if sum(ch.isalpha() for ch in name) < 2:
+        raise ValueError("a name must contain at least 2 letters.")
+    return name
+
+
+def parse_specialty_name(raw):
+    """3-40 characters: letters, spaces, &, / and -."""
+    specialty = _collapse_spaces(raw)
+    if not 3 <= len(specialty) <= 40:
+        raise ValueError("a specialty must be 3 to 40 characters long.")
+    if not SPECIALTY_PATTERN.match(specialty):
+        raise ValueError("a specialty may contain only letters, spaces, &, / and -.")
+    # Capitalise each word but keep acronyms such as ENT as typed.
+    return " ".join(word[0].upper() + word[1:] for word in specialty.split())
+
+
+def parse_rate(raw):
+    """Hourly rate in ETB: a number above 0 and at most MAX_RATE_ETB."""
     try:
-        return float(raw)
-    except ValueError as exc:
-        raise ValueError(f"Expected a number, got {raw!r}.") from exc
+        rate = float(raw)
+    except ValueError:
+        raise ValueError(f"the rate must be a number, e.g. 600 (got {raw!r}).") from None
+    if not math.isfinite(rate) or rate <= 0:
+        raise ValueError("the rate must be greater than 0.")
+    if rate > MAX_RATE_ETB:
+        raise ValueError(f"the rate must be at most {MAX_RATE_ETB:,} ETB per hour.")
+    return int(rate) if rate.is_integer() else rate
 
 
-def _prompt_int(prompt):
-    raw = input(prompt).strip()
-    try:
-        return int(raw)
-    except ValueError as exc:
-        raise ValueError(f"Expected an integer, got {raw!r}.") from exc
+def parse_yes_no(raw):
+    answer = raw.strip().lower()
+    if answer in ("y", "yes"):
+        return True
+    if answer in ("n", "no"):
+        return False
+    raise ValueError("answer y or n.")
 
 
-def _handle_register(engine):
-    license_no = _prompt_non_empty("License number: ")
-    name = _prompt_non_empty("Doctor name: ")
-    specialty = _prompt_non_empty("Specialty: ")
-    town = _prompt_non_empty("Town: ")
-    rate = _prompt_float("Hourly rate (ETB): ")
-    if rate <= 0:
-        raise ValueError("Hourly rate must be greater than 0.")
-    verified_raw = input("Verified? (y/n) [y]: ").strip().lower()
-    verified = verified_raw in ("", "y", "yes")
+def parse_languages(raw):
+    """Comma-separated language names, e.g. 'Amharic, English'."""
+    languages = []
+    for part in raw.split(","):
+        language = _collapse_spaces(part)
+        if not language:
+            raise ValueError("separate languages with single commas, e.g. Amharic, English.")
+        if not 2 <= len(language) <= 30 or not LANGUAGE_PATTERN.match(language):
+            raise ValueError(f"{language!r} is not a valid language name (letters only).")
+        language = language[0].upper() + language[1:]
+        if language.lower() not in (l.lower() for l in languages):
+            languages.append(language)
+    return languages
 
-    doctor = Doctor(
-        license_number=license_no,
-        name=name,
-        specialty=specialty,
-        town=town,
-        rate=rate,
-        verified=verified,
-    )
-    if hasattr(engine, "register_doctor"):
-        ok = engine.register_doctor(doctor)
-        if ok is False:
-            raise ValueError(f"Doctor with license {license_no!r} already exists.")
+
+def parse_hour(raw, *, allow_24=False):
+    """A time of day as hours: 14, 14.5 or 14:30."""
+    text = raw.strip()
+    match = HOUR_PATTERN.match(text)
+    if not match:
+        raise ValueError(f"type a time like 14, 14.5 or 14:30 (got {raw!r}).")
+    hours = int(match.group(1))
+    if match.group(2) is not None:
+        minutes = int(match.group(2))
+        if minutes > 59:
+            raise ValueError("minutes must be from 00 to 59.")
+        value = hours + minutes / 60
+    elif match.group(3) is not None:
+        value = float(text)
     else:
-        if not engine.doctor_table.register(doctor.license_number, doctor):
-            raise ValueError(f"Doctor with license {license_no!r} already exists.")
-        engine.specialty_trie.insert(doctor.specialty, doctor.license_number)
-    print(f"Registered {doctor.name} ({doctor.license_number}).")
+        value = float(hours)
+    limit = 24 if allow_24 else 23.99
+    if value > limit:
+        raise ValueError("the time must be between 00:00 and 24:00." if allow_24
+                         else "the start time must be between 00:00 and 23:59.")
+    return value
 
 
-def _print_doctor(doc):
-    print(
-        f"- {doc.name} ({doc.license_number}) | {doc.specialty} | "
-        f"{doc.town} | Rating: {doc.rating:.1f} | {doc.rate:g} ETB/hr"
-    )
+def parse_stars(raw):
+    text = raw.strip()
+    if not text.isdigit() or not 1 <= int(text) <= 5:
+        raise ValueError("give a whole number of stars from 1 to 5.")
+    return int(text)
 
+
+def parse_search_text(raw):
+    text = _collapse_spaces(raw)
+    if not text:
+        raise ValueError("type at least one character.")
+    if len(text) > 60:
+        raise ValueError("a search must be at most 60 characters.")
+    if not SEARCH_PATTERN.match(text):
+        raise ValueError("search with letters, digits, spaces, dots or hyphens only.")
+    return text
+
+
+def _choice_parser(options):
+    """Accept one of the given menu keys."""
+    def parse(raw):
+        choice = raw.strip()
+        if choice not in options:
+            raise ValueError(f"choose one of: {', '.join(options)}.")
+        return choice
+    return parse
+
+
+def _town_parser():
+    def parse(raw):
+        towns = _known_towns()
+        wanted = _collapse_spaces(raw).lower()
+        for town in towns:
+            if town.lower() == wanted:
+                return town
+        raise ValueError(f"unknown town {raw.strip()!r}. Towns: {', '.join(towns)}.")
+    return parse
+
+
+def _request_specialty_parser(engine):
+    """A specialty at least one registered doctor offers."""
+    def parse(raw):
+        specialties = _known_specialties(engine)
+        wanted = _collapse_spaces(raw).lower()
+        if wanted in specialties:
+            return specialties[wanted]
+        offered = ", ".join(sorted(specialties.values())) or "none"
+        raise ValueError(f"no doctor offers {raw.strip()!r}. Specialties: {offered}.")
+    return parse
+
+
+def _doctor_specialty_parser(engine):
+    """Any valid specialty name, spelled like an existing one if it matches."""
+    def parse(raw):
+        specialty = parse_specialty_name(raw)
+        return _known_specialties(engine).get(specialty.lower(), specialty)
+    return parse
+
+
+def _existing_doctor_parser(engine):
+    def parse(raw):
+        license_number = raw.strip().upper()
+        if not license_number:
+            raise ValueError("type a license number, e.g. MOH-2019-04517.")
+        doctor = engine.find_doctor(license_number)
+        if doctor is None:
+            raise ValueError(f"no doctor is registered with license {license_number}.")
+        return doctor
+    return parse
+
+
+def _new_license_parser(engine):
+    def parse(raw):
+        license_number = parse_new_license(raw)
+        if engine.find_doctor(license_number) is not None:
+            raise ValueError(f"license {license_number} is already registered.")
+        return license_number
+    return parse
+
+
+def _end_hour_parser(start):
+    def parse(raw):
+        end = parse_hour(raw, allow_24=True)
+        if end <= start:
+            raise ValueError(f"the end time must be after the start ({_format_hour(start)}).")
+        return end
+    return parse
+
+
+# ---------------------------------------------------------------- prompts
+
+_NO_DEFAULT = object()
+
+
+def _ask(prompt, parse, default=_NO_DEFAULT, allow_cancel=True):
+    """Ask until ``parse`` accepts the answer.
+
+    Pressing Enter returns ``default`` when one is given. Typing "cancel"
+    raises ActionCancelled, unless ``allow_cancel`` is False (menus).
+    """
+    hint = f" Try again, or type '{CANCEL_WORD}' to go back." if allow_cancel else " Try again."
+    while True:
+        raw = input(prompt).strip()
+        if allow_cancel and raw.lower() == CANCEL_WORD:
+            raise ActionCancelled
+        if not raw and default is not _NO_DEFAULT:
+            return default
+        try:
+            return parse(raw)
+        except ValueError as exc:
+            print(f"  Invalid input: {exc}{hint}")
+
+
+def _read_password(prompt):
+    """Read a password without echoing it."""
+    return getpass.getpass(prompt)
+
+
+def _menu_choice(menu_text, options):
+    print(menu_text.strip())
+    return _ask("Select an option: ", _choice_parser(options), allow_cancel=False)
+
+
+# ------------------------------------------------------------ user actions
 
 def _handle_search(engine):
-    prefix = input("Search license number, or name or specialty prefix: ").strip()
-    if hasattr(engine, "find_doctor") and prefix:
-        exact = engine.find_doctor(prefix)
-        if exact is not None:
-            print("License match:")
-            _print_doctor(exact)
-            return
-    if hasattr(engine, "search_doctors"):
-        matches = engine.search_doctors(prefix)
-    else:
-        found = engine.specialty_trie.search_prefix(prefix)
-        seen = set()
-        matches = []
-        for licenses in found.values():
-            for lic in licenses:
-                if lic not in seen:
-                    seen.add(lic)
-                    doc = engine.doctor_table.get(lic)
-                    if doc is not None:
-                        matches.append(doc)
-        matches.sort(key=lambda d: d.name)
-
+    text = _ask("Search by license number, or name or specialty prefix: ", parse_search_text)
+    exact = engine.find_doctor(text.upper())
+    if exact is not None:
+        print("License match:")
+        _print_doctor(exact)
+        return
+    matches = engine.search_doctors(text)
     if not matches:
         print("No matching doctors found.")
         return
@@ -238,34 +418,116 @@ def _handle_search(engine):
 
 
 def _handle_submit(engine):
-    req_id = _prompt_non_empty("Request ID: ")
-    requester = _prompt_non_empty("Requester (clinic/patient): ")
-    town = _prompt_non_empty("Town: ")
-    specialty = _prompt_non_empty("Specialty: ")
-    urgency = _prompt_int("Urgency (0=Emergency, 1=Urgent, 2=Routine): ")
-    start = _prompt_float("Start hour (e.g. 9 or 14.5): ")
-    end = _prompt_float("End hour (e.g. 10 or 15.5): ")
-    raw_arrival = input("Arrival time (hours) [Enter = now]: ").strip()
-    if raw_arrival:
-        try:
-            arrival = float(raw_arrival)
-        except ValueError as exc:
-            raise ValueError(f"Expected a number, got {raw_arrival!r}.") from exc
-    else:
-        arrival = engine.next_arrival_time() if hasattr(engine, "next_arrival_time") else 0
+    print("New request (type 'cancel' at any prompt to go back).")
+    print("Requester: 1) Patient  2) Clinic  3) Health Center")
+    requester = REQUESTER_TYPES[int(_ask("Requester type: ", _choice_parser(("1", "2", "3")))) - 1]
+    town = _ask("Town: ", _town_parser())
+    specialty = _ask("Specialty: ", _request_specialty_parser(engine))
+    urgency = int(_ask("Urgency (0=Emergency, 1=Urgent, 2=Routine): ",
+                       _choice_parser(("0", "1", "2"))))
+    start = _ask("Start time (e.g. 9, 14.5 or 14:30): ", parse_hour)
+    end = _ask("End time (e.g. 10, 15.5 or 15:30): ", _end_hour_parser(start))
 
     req = Request(
-        request_id=req_id,
+        request_id=engine.next_request_id(),
         requester=requester,
         town=town,
         specialty=specialty,
         urgency=urgency,
         start=start,
         end=end,
-        arrival_time=arrival,
+        arrival_time=engine.next_arrival_time(),
     )
     engine.submit_request(req)
-    print(f"Request {req.request_id} queued (urgency={req.urgency}).")
+    print(
+        f"Request {req.request_id} queued: {specialty} in {town}, "
+        f"{_format_hour(start)}–{_format_hour(end)}, {URGENCY_LABELS[urgency]}."
+    )
+
+
+def _handle_view_schedule(engine):
+    doctor = _ask("Doctor license number: ", _existing_doctor_parser(engine))
+    slots = engine.doctor_schedule(doctor.license_number)
+    if not slots:
+        print(f"No bookings for {doctor.name} ({doctor.license_number}).")
+    else:
+        print(f"Schedule for {doctor.name} ({doctor.license_number}):")
+        for start, end in slots:
+            print(f"- {_format_hour(start)}–{_format_hour(end)}")
+    free = engine.next_free_slot(doctor.license_number, 8, 1)
+    print(f"Next free 1-hour slot from 08:00: {_format_hour(free)}")
+
+
+def _handle_rate(engine):
+    doctor = _ask("Doctor license number: ", _existing_doctor_parser(engine))
+    stars = _ask("Stars (1-5): ", parse_stars)
+    average = engine.rate_doctor(doctor.license_number, stars)
+    print(f"Thank you. {doctor.name}'s new average rating: {average:.2f}")
+
+
+# ----------------------------------------------------------- admin actions
+
+def _handle_register(engine):
+    print("New doctor (type 'cancel' at any prompt to go back).")
+    license_number = _ask("License number (e.g. MOH-2019-04517): ", _new_license_parser(engine))
+    name = _ask("Doctor name: ", parse_doctor_name)
+    specialty = _ask("Specialty: ", _doctor_specialty_parser(engine))
+    town = _ask("Town: ", _town_parser())
+    languages = _ask("Languages, comma-separated [Amharic]: ", parse_languages,
+                     default=["Amharic"])
+    rate = _ask("Hourly rate (ETB): ", parse_rate)
+    verified = _ask("License verified? (y/n) [y]: ", parse_yes_no, default=True)
+
+    doctor = Doctor(
+        license_number=license_number,
+        name=name,
+        specialty=specialty,
+        town=town,
+        rate=rate,
+        languages=languages,
+        verified=verified,
+    )
+    if not engine.register_doctor(doctor):
+        raise ValueError(f"license {license_number} is already registered.")
+    print(f"Registered {doctor.name} ({doctor.license_number}).")
+
+
+def _handle_remove(engine):
+    doctor = _ask("License number of the doctor to remove: ", _existing_doctor_parser(engine))
+    _print_doctor(doctor)
+    bookings = engine.doctor_schedule(doctor.license_number)
+    if bookings:
+        print(f"This doctor has {len(bookings)} booking(s); removing them cancels the booking(s).")
+    if not _ask(f"Remove {doctor.name}? (y/n): ", parse_yes_no):
+        print("Nothing removed.")
+        return
+    engine.remove_doctor(doctor.license_number)
+    print(f"Removed {doctor.name} ({doctor.license_number}).")
+
+
+def _handle_update(engine):
+    doctor = _ask("Doctor license number: ", _existing_doctor_parser(engine))
+    print("Press Enter to keep the current value.")
+    answers = {
+        "name": _ask(f"Name [{doctor.name}]: ", parse_doctor_name, default=None),
+        "specialty": _ask(f"Specialty [{doctor.specialty}]: ",
+                          _doctor_specialty_parser(engine), default=None),
+        "town": _ask(f"Town [{doctor.town}]: ", _town_parser(), default=None),
+        "languages": _ask(f"Languages [{', '.join(doctor.languages) or 'none'}]: ",
+                          parse_languages, default=None),
+        "rate": _ask(f"Hourly rate (ETB) [{doctor.rate:g}]: ", parse_rate, default=None),
+        "verified": _ask(f"Verified (y/n) [{'y' if doctor.verified else 'n'}]: ",
+                         parse_yes_no, default=None),
+    }
+    changes = {
+        field: value for field, value in answers.items()
+        if value is not None and value != getattr(doctor, field)
+    }
+    if not changes:
+        print("Nothing changed.")
+        return
+    engine.update_doctor(doctor.license_number, **changes)
+    print(f"Updated {doctor.name} ({doctor.license_number}): {', '.join(changes)}.")
 
 
 def _handle_process(engine):
@@ -274,6 +536,7 @@ def _handle_process(engine):
         print("No pending requests in the queue.")
         return
 
+    print(f"Processing {result.request.request_id} ({URGENCY_LABELS[result.request.urgency]}).")
     if result.matched:
         doc = result.doctor
         slot = f"{_format_hour(result.start)}–{_format_hour(result.end)}"
@@ -290,186 +553,149 @@ def _handle_process(engine):
             )
 
 
-def _handle_view_schedule(engine):
-    license_no = _prompt_non_empty("Doctor license number: ")
-    if hasattr(engine, "doctor_schedule"):
-        slots = engine.doctor_schedule(license_no)
-    else:
-        doc = engine.doctor_table.get(license_no)
-        if doc is None:
-            raise KeyError(f"No doctor found with license {license_no!r}.")
-        slots = doc.schedule.in_order()
-
-    if not slots:
-        print(f"No bookings for {license_no}.")
-    else:
-        print(f"Schedule for {license_no}:")
-        for start, end in slots:
-            print(f"- {_format_hour(start)}–{_format_hour(end)}")
-    if hasattr(engine, "next_free_slot"):
-        free = engine.next_free_slot(license_no, 8, 1)
-        print(f"Next free 1-hour slot from 08:00: {_format_hour(free)}")
-
-
-def _handle_cancel(engine, activity_log):
-    license_no = _prompt_non_empty("Doctor license number: ")
-    start = _prompt_float("Booking start hour: ")
-    end = _prompt_float("Booking end hour: ")
-    if start >= end:
-        raise ValueError("Start hour must be less than end hour.")
-
-    if hasattr(engine, "cancel_booking"):
-        removed = engine.cancel_booking(license_no, start, end)
-        if not removed:
-            print(f"No matching booking [{_format_hour(start)}–{_format_hour(end)}) found.")
-            return
-    else:
-        doc = engine.doctor_table.get(license_no)
-        if doc is None:
-            raise KeyError(f"No doctor found with license {license_no!r}.")
-        if not doc.schedule.delete(start, end):
-            print(f"No matching booking [{_format_hour(start)}–{_format_hour(end)}) found.")
-            return
-        if activity_log is not None:
-            activity_log.add_head({
-                "type": "cancellation",
-                "doctor": doc,
-                "start": start,
-                "end": end,
-            })
-
-    print(f"Cancelled booking {_format_hour(start)}–{_format_hour(end)} for {license_no}.")
+def _handle_cancel(engine):
+    doctor = _ask("Doctor license number: ", _existing_doctor_parser(engine))
+    bookings = engine.doctor_schedule(doctor.license_number)
+    if not bookings:
+        print(f"{doctor.name} has no bookings to cancel.")
+        return
+    print(f"Bookings for {doctor.name}:")
+    for number, (start, end) in enumerate(bookings, start=1):
+        print(f"{number}) {_format_hour(start)}–{_format_hour(end)}")
+    options = tuple(str(n) for n in range(1, len(bookings) + 1))
+    start, end = bookings[int(_ask("Booking number to cancel: ", _choice_parser(options))) - 1]
+    engine.cancel_booking(doctor.license_number, start, end)
+    print(
+        f"Cancelled booking {_format_hour(start)}–{_format_hour(end)} "
+        f"for {doctor.license_number}."
+    )
 
 
 def _handle_reports(engine, activity_log):
     print("\n--- Pending Requests ---")
-    if hasattr(engine, "pending_requests"):
-        pending = engine.pending_requests()
-    else:
-        pending = [item[3] for item in sorted(engine.request_heap)]
-
+    pending = engine.pending_requests()
     if not pending:
         print("No pending requests.")
     else:
-        print(f"Total pending: {len(pending)}")
+        print(f"Total pending: {len(pending)} (next 5 shown)")
         for req in pending[:5]:
             print(
                 f"- {req.request_id} | {req.specialty} | {req.town} | "
-                f"urgency={req.urgency} | {_format_hour(req.start)}–{_format_hour(req.end)}"
+                f"{URGENCY_LABELS[req.urgency]} | "
+                f"{_format_hour(req.start)}–{_format_hour(req.end)}"
             )
 
-    lic = input("\nEnter doctor license to view schedule (or press Enter to skip): ").strip()
-    if lic:
-        doc = engine.doctor_table.get(lic)
-        if doc is None:
-            print(f"No doctor found with license {lic!r}.")
+    doctor = _ask("\nDoctor license to view their schedule (Enter to skip): ",
+                  _existing_doctor_parser(engine), default=None)
+    if doctor is not None:
+        slots = doctor.schedule.in_order()
+        if not slots:
+            print(f"No bookings for {doctor.name}.")
         else:
-            slots = doc.schedule.in_order()
-            if not slots:
-                print(f"No bookings for {doc.name}.")
-            else:
-                for start, end in slots:
-                    print(f"- {_format_hour(start)}–{_format_hour(end)}")
+            for start, end in slots:
+                print(f"- {_format_hour(start)}–{_format_hour(end)}")
 
-    print("\n--- Recent Bookings & Cancellations ---")
+    print("\n--- Recent Activity ---")
     if len(activity_log) == 0:
-        print("No booking or cancellation events yet.")
+        print("No bookings, cancellations or removals yet.")
     else:
         for event in activity_log:
             print(f"- {format_log_event(event)}")
 
 
-def _handle_update(engine):
-    license_no = _prompt_non_empty("Doctor license number: ")
-    doctor = engine.find_doctor(license_no)
-    if doctor is None:
-        raise KeyError(f"No doctor found with license {license_no!r}.")
-    print("Press Enter to keep the current value.")
-    changes = {}
-    for field, label in (("name", "Name"), ("specialty", "Specialty"), ("town", "Town")):
-        value = input(f"{label} [{getattr(doctor, field)}]: ").strip()
-        if value:
-            changes[field] = value
-    rate = input(f"Hourly rate (ETB) [{doctor.rate:g}]: ").strip()
-    if rate:
-        try:
-            changes["rate"] = float(rate)
-        except ValueError as exc:
-            raise ValueError(f"Expected a number, got {rate!r}.") from exc
-    verified = input(f"Verified (y/n) [{'y' if doctor.verified else 'n'}]: ").strip().lower()
-    if verified:
-        if verified not in ("y", "yes", "n", "no"):
-            raise ValueError("Answer y or n.")
-        changes["verified"] = verified in ("y", "yes")
-    if not changes:
-        print("Nothing changed.")
-        return
-    engine.update_doctor(license_no, **changes)
-    print(f"Updated {doctor.name} ({license_no}): {', '.join(changes)}.")
+# ------------------------------------------------------------------ menus
+
+def _run_action(action, *args):
+    """Run one menu action; a cancel or an engine error returns to the menu."""
+    try:
+        action(*args)
+    except ActionCancelled:
+        print("Cancelled. Back to the menu.")
+    except (ValueError, KeyError) as exc:
+        message = exc.args[0] if isinstance(exc, KeyError) and exc.args else exc
+        print(f"Error: {message}")
 
 
-def _handle_rate(engine):
-    license_no = _prompt_non_empty("Doctor license number: ")
-    stars = _prompt_int("Stars (1-5): ")
-    average = engine.rate_doctor(license_no, stars)
-    print(f"Thank you. New average rating: {average:.2f}")
-
-
-def run_cli(engine=None, activity_log=None):
-    """Run the menu loop sharing a single activity_log for bookings and cancellations."""
-    if activity_log is None:
-        if engine is not None and getattr(engine, "activity_log", None) is not None:
-            activity_log = engine.activity_log
-        else:
-            activity_log = DoublyLinkedList(capacity=100)
-
+def _user_session(engine):
+    actions = {
+        "1": _handle_search,
+        "2": _handle_submit,
+        "3": _handle_view_schedule,
+        "4": _handle_rate,
+    }
     while True:
-        print_menu()
-        try:
-            choice = input("Select an option: ").strip()
-        except (EOFError, KeyboardInterrupt):
-            print("\nGoodbye!")
-            break
-
+        choice = _menu_choice(USER_MENU, ("1", "2", "3", "4", "0"))
         if choice == "0":
-            print("Goodbye!")
-            break
+            print("Logged out.")
+            return
+        _run_action(actions[choice], engine)
 
-        if engine is None and choice in ("1", "2", "3", "4", "5", "6", "8", "9"):
-            print("Matching engine not connected yet.")
-            continue
 
-        try:
+def _admin_session(engine, activity_log):
+    actions = {
+        "1": (_handle_register, engine),
+        "2": (_handle_remove, engine),
+        "3": (_handle_update, engine),
+        "4": (_handle_search, engine),
+        "5": (_handle_process, engine),
+        "6": (_handle_view_schedule, engine),
+        "7": (_handle_cancel, engine),
+        "8": (_handle_reports, engine, activity_log),
+    }
+    while True:
+        choice = _menu_choice(ADMIN_MENU, ("1", "2", "3", "4", "5", "6", "7", "8", "0"))
+        if choice == "0":
+            print("Logged out.")
+            return
+        action, *args = actions[choice]
+        _run_action(action, *args)
+
+
+def _admin_login(admin_store):
+    """Ask for a username and password; True after a correct pair."""
+    if len(admin_store) == 0:
+        print("No admin accounts exist. Create one with: python -m hakimlink.auth USERNAME")
+        return False
+    for attempt in range(1, MAX_LOGIN_ATTEMPTS + 1):
+        username = input("Username: ").strip()
+        password = _read_password("Password: ")
+        if not username or not password:
+            print("  Username and password are both required.")
+        elif admin_store.verify(username, password):
+            print(f"Welcome, {username}.")
+            return True
+        else:
+            print("  Wrong username or password.")
+        left = MAX_LOGIN_ATTEMPTS - attempt
+        if left:
+            print(f"  {left} attempt(s) left.")
+    print("Too many failed attempts. Back to the start menu.")
+    return False
+
+
+def run_cli(engine=None, activity_log=None, admin_store=None):
+    """Run the login screen and the user/admin menus until the person exits."""
+    if engine is None:
+        engine = build_default_engine(activity_log=activity_log)
+    if activity_log is None:
+        activity_log = engine.activity_log
+        if activity_log is None:
+            activity_log = engine.activity_log = DoublyLinkedList(capacity=100)
+    if admin_store is None:
+        admin_store = AdminStore.from_file(DEFAULT_ADMINS_PATH)
+
+    try:
+        while True:
+            choice = _menu_choice(LOGIN_MENU, ("1", "2", "0"))
+            if choice == "0":
+                print("Goodbye!")
+                return
             if choice == "1":
-                _handle_register(engine)
-            elif choice == "2":
-                _handle_search(engine)
-            elif choice == "3":
-                _handle_submit(engine)
-            elif choice == "4":
-                _handle_process(engine)
-            elif choice == "5":
-                _handle_view_schedule(engine)
-            elif choice == "6":
-                _handle_cancel(engine, activity_log)
-            elif choice == "7":
-                if engine is None:
-                    print("\n--- Recent Bookings & Cancellations ---")
-                    if len(activity_log) == 0:
-                        print("No booking or cancellation events yet.")
-                    else:
-                        for event in activity_log:
-                            print(f"- {format_log_event(event)}")
-                else:
-                    _handle_reports(engine, activity_log)
-            elif choice == "8":
-                _handle_update(engine)
-            elif choice == "9":
-                _handle_rate(engine)
-            else:
-                print("Invalid choice. Please enter a number from 0 to 9.")
-        except (ValueError, KeyError) as exc:
-            print(f"Error: {exc}")
+                _user_session(engine)
+            elif _admin_login(admin_store):
+                _admin_session(engine, activity_log)
+    except (EOFError, KeyboardInterrupt):
+        print("\nGoodbye!")
 
 
 if __name__ == "__main__":

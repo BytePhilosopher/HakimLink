@@ -20,7 +20,7 @@ It is the course project for **CoSc 2092 Data Structures and Algorithms**, Secti
 | Naive baselines, sample-data generator, shared test fixtures | — | Done |
 | Benchmarks and complexity report | — | Done ([results](benchmarks/results.md), [report](doc/phase3_report.md)) |
 
-203 tests pass (`pytest`), including end-to-end matching runs on the sample data and on 1,000 generated doctors. Test results and the performance analysis are in [doc/phase3_report.md](doc/phase3_report.md).
+257 tests pass (`pytest`), including end-to-end matching runs on the sample data and on 1,000 generated doctors. Test results and the performance analysis are in [doc/phase3_report.md](doc/phase3_report.md).
 
 ## Getting started
 
@@ -39,7 +39,14 @@ python -m benchmarks.benchmark --quick                 # fast smoke run of every
 
 Run commands from the project root. The menu also opens with `python -m hakimlink.cli` or `python hakimlink/cli.py`. Press `0`, Ctrl+C or Ctrl+D to exit.
 
-The menu loads `data/doctors.json`, `data/towns.json` and `data/requests.json` at startup. Options: 1) Register doctor, 2) Search by license number or by name/specialty prefix, 3) Submit request, 4) Process next request, 5) View schedule and next free slot, 6) Cancel booking, 7) Reports (pending queue, a doctor's schedule, recent activity), 8) Update doctor, 9) Rate doctor, 0) Exit. Times are typed as hours (`14` or `14.5`).
+The menu loads `data/doctors.json`, `data/towns.json` and `data/requests.json` at startup and opens on a login screen:
+
+- **User** (no password): 1) Search doctors by license number or by name/specialty prefix, 2) Submit a request, 3) View a doctor's schedule and next free slot, 4) Rate a doctor.
+- **Admin** (username and password, 3 attempts): 1) Register doctor, 2) Remove doctor, 3) Update doctor, 4) Search doctors, 5) Process next request, 6) View a doctor's schedule, 7) Cancel a booking, 8) Reports (pending queue, a doctor's schedule, recent activity).
+
+The default admin account is `admin` / `hakimlink2026`. Change its password, or add another admin, with `python -m hakimlink.auth USERNAME`. Accounts are stored in `data/admins.json` as salted PBKDF2 hashes, never as plain text.
+
+Every prompt checks its input: a bad answer prints the reason and asks again, and typing `cancel` returns to the menu. Times are typed as `14`, `14.5` or `14:30`. New license numbers must look like `MOH-2019-04517`. Towns must be in the road network, and a request's specialty must be offered by at least one registered doctor.
 
 ## Project structure
 
@@ -56,8 +63,9 @@ hakimlink/
   models.py            Doctor and Request records
   matching.py          Matching engine
   naive.py             Naive list-based baselines for benchmarks and cross-checks
-  cli.py               Menu-driven command-line interface
-data/                  Sample towns (15), doctors (100), requests (50); generate.py makes more
+  auth.py              Admin accounts: HashTable of usernames, salted password hashes
+  cli.py               Login screen, user and admin menus, input validation
+data/                  Sample towns (15), doctors (100), requests (50), admins.json; generate.py makes more
 tests/                 Unit tests, one file per component; shared fixtures in conftest.py
 benchmarks/            benchmark.py runs every experiment; bench_<component>.py per owner;
                        results.md and plots/ hold the latest results
@@ -124,7 +132,8 @@ engine.register_doctor(doctor)            # False if the license exists
 engine.find_doctor(license)               # Doctor or None
 engine.search_doctors("pedi")             # name, first name, surname or specialty prefix
 engine.update_doctor(license, rate=700)   # name, specialty, town, rate, languages, verified
-engine.submit_request(request); engine.pending_requests()
+engine.remove_doctor(license)             # deletes from table and tries; bookings logged as cancelled
+engine.submit_request(request); engine.pending_requests(); engine.next_request_id()
 result = engine.process_next_request()    # MatchResult, or None if the queue is empty
 engine.doctor_schedule(license); engine.next_free_slot(license, after, duration)
 engine.cancel_booking(license, start, end)

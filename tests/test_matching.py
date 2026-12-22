@@ -323,3 +323,47 @@ def test_identical_priorities_and_mixed_id_types_do_not_crash(town_graph):
     # Ids compare as strings ("7" < "dup"); identical entries keep submission order.
     assert [r.request for r in results] == [int_id, same_a, same_b]
     assert engine.process_next_request() is None
+
+
+# ------------------------------------------------------------ remove_doctor
+
+def test_remove_doctor_clears_table_both_tries_and_logs_bookings(town_graph, activity_log):
+    doctor = make_doctor("MOH-1", "Bishoftu", bookings=[(9, 10), (14, 15)])
+    other = make_doctor("MOH-2", "Adama")
+    engine, _, table = make_engine([], [], activity_log)
+    engine.register_doctor(doctor)
+    engine.register_doctor(other)
+
+    assert engine.remove_doctor("MOH-1") is doctor
+    assert table.get("MOH-1") is None
+    assert engine.specialty_trie.search_exact("pediatrics") == {"MOH-2"}
+    assert engine.search_doctors("Dr. MOH-1") == []
+    assert [event["type"] for event in activity_log] == [
+        "removal", "cancellation", "cancellation"]
+    with pytest.raises(KeyError):
+        engine.remove_doctor("MOH-1")
+
+
+def test_removed_doctor_is_never_matched_and_queue_is_kept(town_graph):
+    near = make_doctor("MOH-1", "Bishoftu")
+    far = make_doctor("MOH-2", "Adama")
+    engine, _, _ = make_engine([make_request()], [], None)
+    engine.register_doctor(near)
+    engine.register_doctor(far)
+
+    engine.remove_doctor("MOH-1")
+    result = engine.process_next_request()
+    assert result.doctor is far
+
+
+def test_remove_last_doctor_of_a_specialty_prunes_the_trie():
+    engine, _, _ = make_engine([], [])
+    engine.register_doctor(make_doctor("MOH-1", "Adama", specialty="Oncology"))
+    engine.remove_doctor("MOH-1")
+    assert engine.specialty_trie.search_prefix("onc") == {}
+    assert engine.specialty_trie.root.children.get("o") is None
+
+
+def test_next_request_id_follows_submissions():
+    engine, _, _ = make_engine([make_request("A"), make_request("B")], [])
+    assert engine.next_request_id() == "REQ-00003"

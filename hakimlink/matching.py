@@ -171,6 +171,35 @@ class MatchingEngine:
             setattr(doctor, field_name, value)
         return doctor
 
+    def remove_doctor(self, license_number: str) -> Doctor:
+        """Delete a doctor from the registry and both tries; return the profile.
+
+        The doctor's bookings go with them: each one is logged as a
+        cancellation. Requests still in the queue are not tied to a doctor,
+        so they stay queued and are matched to someone else.
+        Cost: O(1) average for the Hash Table, O(m) per trie key, and O(B)
+        to list the doctor's B bookings for the log. Raises KeyError for an
+        unknown license.
+        """
+        doctor = self.doctor_table.get(license_number)
+        if doctor is None:
+            raise KeyError(f"No doctor registered with license {license_number!r}")
+        bookings = doctor.schedule.in_order()
+        self.doctor_table.remove(license_number)
+        self.specialty_trie.delete(doctor.specialty, license_number)
+        for key in self._name_keys(doctor.name):
+            self.name_trie.delete(key, license_number)
+        if self.activity_log is not None:
+            for start, end in bookings:
+                self.activity_log.add_head({
+                    "type": "cancellation",
+                    "doctor": doctor,
+                    "start": start,
+                    "end": end,
+                })
+            self.activity_log.add_head({"type": "removal", "doctor": doctor})
+        return doctor
+
     def doctor_schedule(self, license_number: str) -> list:
         """A doctor's bookings in time order, as (start, end) pairs."""
         doctor = self.doctor_table.get(license_number)
@@ -208,6 +237,10 @@ class MatchingEngine:
     def next_arrival_time(self) -> float:
         """An arrival time later than every request submitted so far."""
         return 0 if self._latest_arrival is None else self._latest_arrival + 1
+
+    def next_request_id(self) -> str:
+        """An ID for the next submitted request, e.g. REQ-00051."""
+        return f"REQ-{self._sequence + 1:05d}"
 
     def pending_requests(self) -> List[Request]:
         """Queued requests in the order they will be processed.
