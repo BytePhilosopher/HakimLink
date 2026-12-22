@@ -5,9 +5,10 @@ import { Badge } from "./ui.jsx";
 
 const USER_NAV = [
   { to: "/", label: "Home", end: true },
-  { to: "/doctors", label: "Find a doctor" },
   { to: "/requests/new", label: "Request a doctor" },
   { to: "/requests", label: "My requests", end: true },
+  { to: "/doctors", label: "Doctors" },
+  { to: "/help", label: "How it works" },
 ];
 const ADMIN_NAV = [
   { to: "/admin", label: "Dashboard", end: true },
@@ -15,6 +16,7 @@ const ADMIN_NAV = [
   { to: "/admin/doctors", label: "Doctors" },
   { to: "/admin/activity", label: "Activity" },
   { to: "/admin/users", label: "Accounts" },
+  { to: "/help", label: "Help" },
 ];
 
 export function Logo() {
@@ -84,8 +86,8 @@ export default function Layout() {
       </main>
 
       <footer className="border-t border-slate-200 py-4 text-center text-xs text-slate-500">
-        HakimLink · academic prototype for CoSc 2092 Data Structures and Algorithms · hash table, trie, min-heap,
-        weighted graph + Dijkstra, AVL interval tree, doubly linked list
+        HakimLink connects you with checked doctors nearby · a student project for CoSc 2092 ·{" "}
+        <Link to="/help" className="font-semibold text-brand-700 hover:underline">How it works</Link>
       </footer>
     </div>
   );

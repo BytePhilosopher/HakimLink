@@ -209,10 +209,12 @@ def create_app(engine=None, accounts=None, state_path=storage.DEFAULT_STATE_PATH
         g.account = state.accounts.get(username) if username else None
         if username and g.account is None:
             session.pop("user", None)
-        if "csrf" not in session:
-            session["csrf"] = secrets.token_urlsafe(32)
+        # The token is created only by GET /api/session. If every response could
+        # create one, two requests sent at once on a first visit would each set a
+        # different token and the browser would keep whichever cookie came last.
         if request.method in ("POST", "PUT", "PATCH", "DELETE"):
-            if request.headers.get("X-CSRF-Token") != session["csrf"]:
+            token = session.get("csrf")
+            if not token or request.headers.get("X-CSRF-Token") != token:
                 raise ApiError(403, "Your session expired. Reload the page and try again.")
         return None
 
@@ -276,6 +278,8 @@ def create_app(engine=None, accounts=None, state_path=storage.DEFAULT_STATE_PATH
 
     @app.get("/api/session")
     def get_session():
+        if "csrf" not in session:
+            session["csrf"] = secrets.token_urlsafe(32)
         return {"user": account_json(g.account), "csrf": session["csrf"]}
 
     @app.get("/api/meta")
@@ -565,6 +569,22 @@ def create_app(engine=None, accounts=None, state_path=storage.DEFAULT_STATE_PATH
                             f"{format_time(result.alternative_slot)}.")
         return {"matched": result.matched, "message": message,
                 "request": req_json(g.engine.request_info(rid))}
+
+    @app.post("/api/admin/process-all")
+    @login_required("admin")
+    def admin_process_all():
+        booked = not_matched = 0
+        while (result := g.engine.process_next_request()) is not None:
+            if result.matched:
+                booked += 1
+            else:
+                not_matched += 1
+        if booked + not_matched == 0:
+            return {"booked": 0, "not_matched": 0, "message": "Nobody is waiting."}
+        message = f"Done: {booked} request{'s' if booked != 1 else ''} got a doctor"
+        if not_matched:
+            message += f", {not_matched} could not be matched"
+        return {"booked": booked, "not_matched": not_matched, "message": message + "."}
 
     @app.post("/api/admin/reset")
     @login_required("admin")

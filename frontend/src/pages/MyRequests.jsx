@@ -1,86 +1,53 @@
-import { useState } from "react";
-import { Link } from "react-router-dom";
-import RequestDetail from "../components/RequestDetail.jsx";
-import { Badge, Button, ButtonLink, Card, Empty, Loading, LoadError, PageHeader, Table } from "../components/ui.jsx";
-import { post } from "../lib/api.js";
-import { useApi, useToast } from "../lib/app.jsx";
-
-function RateForm({ request, onDone }) {
-  const notify = useToast();
-  const [stars, setStars] = useState("5");
-  const [busy, setBusy] = useState(false);
-  const rate = async () => {
-    setBusy(true);
-    try {
-      notify((await post(`/requests/${request.id}/rate`, { stars })).message);
-      onDone();
-    } catch (err) {
-      notify(err.errors?.stars ?? err.message, "error");
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <div className="flex items-center gap-1.5">
-      <select className="input w-auto py-1 text-xs" value={stars} onChange={(e) => setStars(e.target.value)} aria-label="Stars">
-        {[5, 4, 3, 2, 1].map((n) => <option key={n} value={n}>{n} ★</option>)}
-      </select>
-      <Button variant="secondary" size="sm" busy={busy} onClick={rate}>Rate</Button>
-    </div>
-  );
-}
+import { useLocation } from "react-router-dom";
+import RequestCard from "../components/RequestCard.jsx";
+import { ButtonLink, Card, Empty, Loading, LoadError, PageHeader } from "../components/ui.jsx";
+import { useApi } from "../lib/app.jsx";
 
 export default function MyRequests() {
-  const { data, error, loading, reload } = useApi("/requests/mine");
-  const notify = useToast();
-  const [busy, setBusy] = useState(null);
-
-  const cancel = async (r) => {
-    if (!window.confirm(`Cancel request ${r.id}?`)) return;
-    setBusy(r.id);
-    try {
-      notify((await post(`/requests/${r.id}/cancel`)).message);
-      reload();
-    } catch (err) {
-      notify(err.message, "error");
-    } finally {
-      setBusy(null);
-    }
-  };
+  const { data, error, loading, reload } = useApi("/requests/mine", { refreshEvery: 10000 });
+  const fresh = useLocation().state?.fresh;
 
   if (loading && !data) return <Loading />;
   if (error) return <LoadError error={error} />;
 
+  const open = data.requests.filter((r) => ["waiting", "booked"].includes(r.status));
+  const closed = data.requests.filter((r) => !["waiting", "booked"].includes(r.status));
+
   return (
-    <>
+    <div className="mx-auto max-w-3xl">
       <PageHeader title="My requests"
-        subtitle="Newest first. Waiting requests show their place in the queue; booked ones show your doctor and fee."
-        actions={<ButtonLink to="/requests/new">Request a doctor</ButtonLink>} />
-      <Card padded={false}>
-        {data.requests.length ? (
-          <Table head={["Request", "When & where", "Urgency", "Status", "Details", ""]}>
-            {data.requests.map((r) => (
-              <tr key={r.id} className="hover:bg-slate-50">
-                <td className="td"><div className="font-semibold">{r.specialty}</div><div className="text-xs text-slate-500">{r.id}</div></td>
-                <td className="td whitespace-nowrap">{r.time}<div className="text-xs text-slate-500">{r.town}</div></td>
-                <td className="td"><Badge tone={r.urgency_label}>{r.urgency_label}</Badge></td>
-                <td className="td"><Badge tone={r.status}>{r.status_label}</Badge></td>
-                <td className="td"><RequestDetail request={r} /></td>
-                <td className="td">
-                  <div className="flex items-center justify-end gap-2">
-                    {r.status === "booked" && !r.rating_given && <RateForm request={r} onDone={reload} />}
-                    {["waiting", "booked"].includes(r.status) && (
-                      <Button variant="ghost" size="sm" busy={busy === r.id} onClick={() => cancel(r)}>Cancel</Button>
-                    )}
-                  </div>
-                </td>
-              </tr>
-            ))}
-          </Table>
-        ) : (
-          <Empty>You have no requests yet. <Link to="/requests/new" className="font-semibold text-brand-700">Request a doctor</Link>.</Empty>
-        )}
-      </Card>
-    </>
+        subtitle="See whether a doctor has been found, who is coming and what it costs."
+        actions={<ButtonLink to="/requests/new">+ Request a doctor</ButtonLink>} />
+
+      {data.requests.length === 0 ? (
+        <Card>
+          <Empty>
+            <p className="text-base text-slate-700">You have not asked for a doctor yet.</p>
+            <ButtonLink to="/requests/new" className="mt-4">Request a doctor</ButtonLink>
+          </Empty>
+        </Card>
+      ) : (
+        <div className="space-y-8">
+          <section>
+            <h2 className="mb-3 text-lg font-semibold text-slate-900">In progress ({open.length})</h2>
+            {open.length ? (
+              <div className="space-y-4">
+                {open.map((r) => <RequestCard key={r.id} request={r} onChanged={reload} highlight={r.id === fresh} />)}
+              </div>
+            ) : (
+              <p className="rounded-xl border border-dashed border-slate-300 px-4 py-6 text-center text-slate-500">Nothing in progress right now.</p>
+            )}
+          </section>
+          {closed.length > 0 && (
+            <section>
+              <h2 className="mb-3 text-lg font-semibold text-slate-900">Finished or cancelled ({closed.length})</h2>
+              <div className="space-y-4">
+                {closed.map((r) => <RequestCard key={r.id} request={r} onChanged={reload} />)}
+              </div>
+            </section>
+          )}
+        </div>
+      )}
+    </div>
   );
 }

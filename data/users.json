@@ -1,5 +1,15 @@
 [
   {
+    "username": "yosti",
+    "role": "patient",
+    "name": "Yostina Abera",
+    "town": "Addis Ababa",
+    "phone": "+251925623317",
+    "salt": "d5ef7c4d8d62d104a3c4d259cfce2eb0",
+    "password_hash": "4bf099b0b5594f5c9cb2d71858244b855f9b6f455b208466c06b67d6e4159362",
+    "created": "2026-12-22"
+  },
+  {
     "username": "admin",
     "role": "admin",
     "name": "Administrator",

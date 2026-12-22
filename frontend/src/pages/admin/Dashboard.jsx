@@ -25,6 +25,21 @@ export default function Dashboard() {
     }
   };
 
+  const processAll = async () => {
+    if (!window.confirm(`Find doctors for all ${data.pending_total} waiting requests now?`)) return;
+    setBusy("all");
+    try {
+      const res = await post("/admin/process-all");
+      setLast(null);
+      notify(res.message, res.not_matched ? "info" : "success");
+      reload();
+    } catch (err) {
+      notify(err.message, "error");
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const reset = async () => {
     if (!window.confirm("Reset all doctors, requests and bookings to the sample data? Accounts are kept.")) return;
     setBusy("reset");
@@ -48,34 +63,35 @@ export default function Dashboard() {
     <>
       <PageHeader
         title="Dashboard"
-        subtitle={<>Process the request queue and watch the system's state. Every change is saved to <code className="rounded bg-slate-100 px-1">data/state.json</code>.</>}
+        subtitle="People waiting for a doctor are listed below, most urgent first. Match them to give each one the closest free doctor."
         actions={<>
-          <Button busy={busy === "process"} disabled={!data.pending_total} onClick={processNext}>Process next request</Button>
-          <ButtonLink variant="secondary" to="/admin/doctors/new">Register a doctor</ButtonLink>
+          <Button busy={busy === "process"} disabled={!data.pending_total || busy} onClick={processNext}>Match next request</Button>
+          <Button variant="secondary" busy={busy === "all"} disabled={!data.pending_total || busy} onClick={processAll}>Match everyone waiting</Button>
+          <ButtonLink variant="secondary" to="/admin/doctors/new">+ Register a doctor</ButtonLink>
         </>}
       />
 
       <div className="mb-6 grid grid-cols-2 gap-4 md:grid-cols-5">
-        <Stat label={`Doctors (${data.verified} verified)`} value={data.doctors} to="/admin/doctors" />
-        <Stat label="Waiting in queue" value={data.pending_total} to="/admin/requests?status=waiting" tone="text-amber-600" />
-        <Stat label="Booked" value={c.booked ?? 0} to="/admin/requests?status=booked" tone="text-emerald-600" />
-        <Stat label="Not matched" value={c["not matched"] ?? 0} to="/admin/requests?status=not%20matched" tone="text-red-600" />
-        <Stat label="Accounts" value={data.accounts} to="/admin/users" />
+        <Stat label={`Doctors (${data.verified} license checked)`} value={data.doctors} to="/admin/doctors" />
+        <Stat label="Waiting for a doctor" value={data.pending_total} to="/admin/requests?status=waiting" tone="text-amber-600" />
+        <Stat label="Doctor booked" value={c.booked ?? 0} to="/admin/requests?status=booked" tone="text-emerald-600" />
+        <Stat label="No doctor found" value={c["not matched"] ?? 0} to="/admin/requests?status=not%20matched" tone="text-red-600" />
+        <Stat label="User accounts" value={data.accounts} to="/admin/users" />
       </div>
 
       {last?.request && (
         <div className={`mb-6 rounded-xl border px-5 py-4 text-sm ${last.matched ? "border-emerald-200 bg-emerald-50 text-emerald-900" : "border-red-200 bg-red-50 text-red-900"}`}>
-          <div className="font-semibold">Last processed: {last.request.id} · {last.request.specialty} in {last.request.town} · {last.request.urgency_label}</div>
+          <div className="font-semibold">{last.matched ? "✓ Matched" : "✗ Could not match"}: {last.request.specialty} in {last.request.town} ({last.request.urgency_label.toLowerCase()}, {last.request.requested_by})</div>
           <div className="mt-1">{last.message}</div>
         </div>
       )}
 
       <div className="grid gap-6 lg:grid-cols-5">
-        <Card padded={false} className="lg:col-span-3" title="Request queue"
-          action={<span className="text-xs text-slate-500">min-heap order: urgency, then arrival</span>}>
+        <Card padded={false} className="lg:col-span-3" title="Waiting line"
+          action={<span className="text-xs text-slate-500">Top of the list is matched next</span>}>
           {data.queue.length ? (
             <>
-              <Table head={["#", "Request", "Urgency", "Requested by"]}>
+              <Table head={["#", "Needs", "Urgency", "Asked by"]}>
                 {data.queue.map((r, i) => (
                   <tr key={r.id} className={i === 0 ? "bg-brand-50/50" : "hover:bg-slate-50"}>
                     <td className="td font-semibold text-slate-500">{i + 1}</td>
@@ -92,7 +108,7 @@ export default function Dashboard() {
               )}
             </>
           ) : (
-            <Empty>The queue is empty.</Empty>
+            <Empty>Nobody is waiting. New requests will appear here.</Empty>
           )}
         </Card>
 
@@ -105,11 +121,11 @@ export default function Dashboard() {
                 ))}
               </ul>
             ) : (
-              <p className="text-sm text-slate-500">No bookings, cancellations or removals yet.</p>
+              <p className="text-sm text-slate-500">Nothing has happened yet.</p>
             )}
           </Card>
-          <Card title="Demo data">
-            <p className="mb-4 text-sm text-slate-500">Put doctors and requests back to the sample files. Accounts are kept.</p>
+          <Card title="Start the demo again">
+            <p className="mb-4 text-sm text-slate-500">Puts the sample doctors and requests back, as on the first day. User accounts are kept.</p>
             <Button variant="secondary" busy={busy === "reset"} onClick={reset}>Reset demo data</Button>
           </Card>
         </div>

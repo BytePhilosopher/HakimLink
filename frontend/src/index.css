@@ -4,6 +4,8 @@
   --color-brand-50: #effaf8;
   --color-brand-100: #d7f2ee;
   --color-brand-200: #afe4dc;
+  --color-brand-300: #7dd1c4;
+  --color-brand-400: #3fb5a6;
   --color-brand-500: #14948a;
   --color-brand-600: #0f766e;
   --color-brand-700: #0b5c56;
@@ -13,7 +15,7 @@
 
 @layer components {
   .input {
-    @apply block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900
+    @apply block w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-base text-slate-900
       shadow-sm placeholder:text-slate-400 focus:border-brand-600 focus:ring-2 focus:ring-brand-100 focus:outline-none;
   }
   .input-error { @apply border-red-500 bg-red-50/40 focus:border-red-600 focus:ring-red-100; }

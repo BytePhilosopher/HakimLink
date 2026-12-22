@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { Button, ButtonLink, Card, DayTimeline, Loading, LoadError, Rating, VerifiedBadge } from "../components/ui.jsx";
 import { del, post } from "../lib/api.js";
 import { birr, km, useApi, useApp, useToast } from "../lib/app.jsx";
+import { clock, clockRange, duration, specialtyHelp } from "../lib/plain.js";
 
 export default function DoctorProfile() {
   const { license } = useParams();
@@ -46,14 +47,14 @@ export default function DoctorProfile() {
   };
 
   const facts = [
-    ["Specialty", doctor.specialty],
-    ["Town", <>
+    ["Kind of doctor", <>{doctor.specialty}{specialtyHelp(doctor.specialty) && <span className="text-slate-500"> · {specialtyHelp(doctor.specialty)}</span>}</>],
+    ["Based in", <>
       {doctor.town}{" "}
       {doctor.distance_km === 0 ? <span className="text-slate-500">(your town)</span>
         : doctor.distance_km != null && <span className="text-slate-500">({km(doctor.distance_km)} by road from {fromTown})</span>}
     </>],
-    ["Languages", doctor.languages.join(", ") || "Not listed"],
-    ["Hourly rate", birr(doctor.rate)],
+    ["Speaks", doctor.languages.join(", ") || "Not listed"],
+    ["Cost", `${birr(doctor.rate)} per hour`],
     ["Rating", <><Rating value={doctor.rating} />{doctor.rating_count > 0 && <span className="text-xs text-slate-500"> ({doctor.rating_count} new)</span>}</>],
   ];
 
@@ -93,14 +94,14 @@ export default function DoctorProfile() {
           </div>
         </Card>
 
-        <Card title="Today's schedule">
-          <p className="-mt-2 mb-4 text-xs text-slate-500">Bookings are kept in an AVL interval tree, so each new booking is checked for overlaps in O(log n).</p>
+        <Card title="When is this doctor busy today?">
+          <p className="-mt-2 mb-4 text-sm text-slate-500">Green blocks are times already booked. The doctor cannot be booked twice at the same time.</p>
           <DayTimeline bookings={bookings} />
           {bookings.length ? (
             <ul className="divide-y divide-slate-100 text-sm">
               {bookings.map((b) => (
                 <li key={b.time} className="flex items-center justify-between py-2">
-                  <span className="font-medium">{b.time} <span className="text-slate-500">({b.end - b.start} h)</span></span>
+                  <span className="font-medium">Busy {clockRange(b.time)} <span className="text-slate-500">({duration(b.end - b.start)})</span></span>
                   {user.is_admin && (
                     <Button variant="ghost" size="sm" busy={busy === b.time} onClick={() => cancelBooking(b)}>Cancel booking</Button>
                   )}
@@ -108,9 +109,9 @@ export default function DoctorProfile() {
               ))}
             </ul>
           ) : (
-            <p className="text-sm text-slate-500">No bookings yet.</p>
+            <p className="text-sm text-slate-500">Free all day: no bookings yet.</p>
           )}
-          <p className="mt-4 text-sm">Next free hour from 08:00: <strong>{nextFree}</strong></p>
+          <p className="mt-4 text-sm">First free hour from 8:00 am: <strong>{nextFree && nextFree < "23:01" ? clock(nextFree) : "none left today"}</strong></p>
           {!user.is_admin && <p className="mt-2 text-xs text-slate-500"><Link to="/requests" className="text-brand-700 hover:underline">See your requests</Link></p>}
         </Card>
       </div>

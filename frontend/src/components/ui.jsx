@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import { STATUS_TEXT } from "../lib/plain.js";
 
 // ------------------------------------------------------------------ buttons
 
@@ -157,7 +158,7 @@ export function Badge({ tone, children }) {
 }
 
 export const VerifiedBadge = ({ verified }) =>
-  verified ? <Badge tone="verified">Verified</Badge> : <Badge tone="unverified">Not verified</Badge>;
+  verified ? <Badge tone="verified">✓ License checked</Badge> : <Badge tone="unverified">License not checked</Badge>;
 
 export function Rating({ value }) {
   if (!value) return <span className="text-slate-400">No ratings</span>;
@@ -247,7 +248,7 @@ export function DayTimeline({ bookings }) {
           <div
             key={b.time}
             title={b.time}
-            className="absolute inset-y-1 flex items-center justify-center overflow-hidden rounded-md bg-brand-600 text-[10px] font-semibold text-white"
+            className="absolute inset-y-1 flex items-center justify-center overflow-hidden rounded-md bg-emerald-500 text-[10px] font-semibold text-white"
             style={{ left: `${(b.start / 24) * 100}%`, width: `${((b.end - b.start) / 24) * 100}%` }}
           >
             {b.time.split("–")[0]}
@@ -255,10 +256,54 @@ export function DayTimeline({ bookings }) {
         ))}
         {[0, 3, 6, 9, 12, 15, 18, 21, 24].map((h) => (
           <span key={h} className="absolute top-11 -translate-x-1/2 text-[10px] text-slate-400" style={{ left: `${(h / 24) * 100}%` }}>
-            {String(h).padStart(2, "0")}
+            {h === 0 || h === 24 ? "12am" : h === 12 ? "12pm" : h < 12 ? `${h}am` : `${h - 12}pm`}
           </span>
         ))}
       </div>
     </div>
+  );
+}
+
+/** "Step 2 of 4" bar for multi-step forms. Earlier steps can be clicked to go back. */
+export function Steps({ steps, current, onPick }) {
+  return (
+    <ol className="my-6 flex items-center gap-2" aria-label={`Step ${current + 1} of ${steps.length}`}>
+      {steps.map((label, i) => {
+        const done = i < current;
+        const active = i === current;
+        return (
+          <li key={label} className="flex flex-1 items-center gap-2">
+            <button type="button" onClick={() => onPick?.(i)} disabled={!done}
+              className={`flex items-center gap-2 text-left ${done ? "cursor-pointer" : "cursor-default"}`}>
+              <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-sm font-bold ${
+                active ? "bg-brand-600 text-white" : done ? "bg-brand-100 text-brand-700" : "bg-slate-200 text-slate-500"}`}>
+                {done ? "✓" : i + 1}
+              </span>
+              <span className={`hidden text-sm sm:block ${active ? "font-semibold text-slate-900" : "text-slate-500"}`}>{label}</span>
+            </button>
+            {i < steps.length - 1 && <span className={`h-0.5 flex-1 rounded ${done ? "bg-brand-300" : "bg-slate-200"}`} />}
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+/** A request's status in everyday words. */
+export function StatusBadge({ status }) {
+  return <Badge tone={status}>{STATUS_TEXT[status] ?? status}</Badge>;
+}
+
+/** Clickable stars: 1 to 5. */
+export function StarPicker({ onPick, busy }) {
+  return (
+    <span className="inline-flex items-center gap-0.5" role="group" aria-label="Rate from 1 to 5 stars">
+      {[1, 2, 3, 4, 5].map((n) => (
+        <button key={n} type="button" disabled={busy} onClick={() => onPick(n)} title={`${n} star${n === 1 ? "" : "s"}`}
+          className="peer text-2xl leading-none text-slate-300 transition hover:text-amber-400 disabled:opacity-50 [&:has(~button:hover)]:text-amber-400">
+          ★
+        </button>
+      ))}
+    </span>
   );
 }

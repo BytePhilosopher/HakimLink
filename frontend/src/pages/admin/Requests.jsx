@@ -1,7 +1,8 @@
 import { Link, useSearchParams } from "react-router-dom";
 import RequestDetail from "../../components/RequestDetail.jsx";
-import { Badge, Card, Empty, Loading, LoadError, PageHeader, Table } from "../../components/ui.jsx";
+import { Badge, Card, Empty, Loading, LoadError, PageHeader, StatusBadge, Table } from "../../components/ui.jsx";
 import { useApi, useApp } from "../../lib/app.jsx";
+import { STATUS_TEXT } from "../../lib/plain.js";
 
 export default function Requests() {
   const { meta } = useApp();
@@ -9,12 +10,12 @@ export default function Requests() {
   const status = params.get("status") ?? "";
   const { data, error, loading } = useApi(`/admin/requests${status ? `?status=${encodeURIComponent(status)}` : ""}`);
 
-  const filters = [["", "All"], ...Object.entries(meta.statuses)];
+  const filters = [["", "All"], ...Object.keys(meta.statuses).map((k) => [k, STATUS_TEXT[k] ?? meta.statuses[k]])];
 
   return (
     <>
       <PageHeader title="All requests"
-        subtitle={<>Every request ever submitted, newest first, as saved in <code className="rounded bg-slate-100 px-1">data/state.json</code>.</>} />
+        subtitle="Every request people have sent, newest first. Use the buttons to show only one kind." />
       <div className="mb-4 flex flex-wrap gap-2">
         {filters.map(([value, label]) => (
           <Link key={value} to={value ? `?status=${encodeURIComponent(value)}` : "?"}
@@ -34,7 +35,7 @@ export default function Requests() {
                   <td className="td whitespace-nowrap">{r.time}<div className="text-xs text-slate-500">{r.town}</div></td>
                   <td className="td"><Badge tone={r.urgency_label}>{r.urgency_label}</Badge></td>
                   <td className="td text-xs text-slate-600">{r.requested_by}</td>
-                  <td className="td"><Badge tone={r.status}>{r.status_label}</Badge></td>
+                  <td className="td"><StatusBadge status={r.status} /></td>
                   <td className="td text-sm"><RequestDetail request={r} /></td>
                 </tr>
               ))}

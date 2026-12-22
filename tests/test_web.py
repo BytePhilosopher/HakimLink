@@ -363,3 +363,28 @@ def test_damaged_state_file_is_reported(tmp_path):
     path.write_text(json.dumps({"version": 99}))
     with pytest.raises(ValueError, match="unsupported"):
         storage.load_engine(str(path))
+
+
+def test_admin_process_all_empties_the_queue(user, admin, app):
+    user.post("/requests", REQUEST)
+    status, body = admin.post("/admin/process-all")
+    assert status == 200 and body["booked"] + body["not_matched"] == 51
+    assert body["message"].startswith("Done:")
+    assert engine_of(app).request_info("REQ-00051")[1] != "waiting"
+    assert admin.post("/admin/process-all")[1]["message"] == "Nobody is waiting."
+    assert user.post("/admin/process-all")[0] == 403
+
+
+def test_first_visit_loads_in_parallel_keep_one_csrf_token(app):
+    # The React app asks for /api/session and /api/meta at the same time on a
+    # first visit. Only /api/session may set the token cookie, or the two
+    # responses race and the browser can end up with a token the page never saw.
+    client = app.test_client()
+    assert "Set-Cookie" not in client.get("/api/meta").headers
+    token = client.get("/api/session").get_json()["csrf"]
+    client.get("/api/meta")
+    status = client.post("/api/login", json={"username": "admin", "password": "x"},
+                         headers={"X-CSRF-Token": token}).status_code
+    assert status != 403
+    fresh = app.test_client()
+    assert fresh.post("/api/login", json={}, headers={"X-CSRF-Token": ""}).status_code == 403

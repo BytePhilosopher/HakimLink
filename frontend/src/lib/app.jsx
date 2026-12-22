@@ -87,7 +87,8 @@ export const useToast = () => useContext(ToastContext);
 // ------------------------------------------------------------- data loading
 
 /** Load `path` from the API; `reload()` fetches it again. */
-export function useApi(path) {
+/** Load `path` from the API. With `refreshEvery` (ms) it reloads quietly while the tab is visible. */
+export function useApi(path, { refreshEvery } = {}) {
   const [state, setState] = useState({ data: null, error: null, loading: true });
   const [tick, setTick] = useState(0);
 
@@ -97,11 +98,18 @@ export function useApi(path) {
     setState((s) => ({ ...s, loading: true }));
     get(path)
       .then((data) => !cancelled && setState({ data, error: null, loading: false }))
-      .catch((error) => !cancelled && setState({ data: null, error, loading: false }));
+      // A failed background refresh keeps what is already on screen.
+      .catch((error) => !cancelled && setState((s) => (s.data && tick ? { ...s, loading: false } : { data: null, error, loading: false })));
     return () => {
       cancelled = true;
     };
   }, [path, tick]);
+
+  useEffect(() => {
+    if (!refreshEvery) return undefined;
+    const id = setInterval(() => document.visibilityState === "visible" && setTick((n) => n + 1), refreshEvery);
+    return () => clearInterval(id);
+  }, [refreshEvery]);
 
   return { ...state, reload: () => setTick((n) => n + 1) };
 }
