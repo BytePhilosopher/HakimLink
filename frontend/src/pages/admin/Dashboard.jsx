@@ -5,7 +5,7 @@ import { post } from "../../lib/api.js";
 import { useApi, useApp, useToast } from "../../lib/app.jsx";
 
 export default function Dashboard() {
-  const { data, error, loading, reload } = useApi("/admin/dashboard");
+  const { data, error, loading, reload } = useApi("/admin/dashboard", { refreshEvery: 10000 });
   const { refreshMeta } = useApp();
   const notify = useToast();
   const [busy, setBusy] = useState(null);
@@ -63,6 +63,9 @@ export default function Dashboard() {
     <>
       <PageHeader
         title="Dashboard"
+        subtitle={data.auto_match_every
+          ? `Automatic matching is on: waiting requests are matched every ${data.auto_match_every} s, emergencies at once. The buttons match right now.`
+          : "Automatic matching is off: requests wait until you match them."}
         actions={<>
           <Button busy={busy === "process"} disabled={!data.pending_total || busy} onClick={processNext}>Match next request</Button>
           <Button variant="secondary" busy={busy === "all"} disabled={!data.pending_total || busy} onClick={processAll}>Match everyone waiting</Button>

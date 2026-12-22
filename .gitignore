@@ -9,3 +9,5 @@ venv/
 data/state.json
 data/state.json.tmp
 data/users.json.tmp
+data/notifications.json
+data/notifications.json.tmp

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
 import { useApp, useToast } from "../lib/app.jsx";
+import NotificationBell from "./NotificationBell.jsx";
 import { Badge } from "./ui.jsx";
 
 const USER_NAV = [
@@ -54,7 +55,8 @@ export default function Layout() {
               <NavLink key={item.to} to={item.to} end={item.end} className={linkClass}>{item.label}</NavLink>
             ))}
           </nav>
-          <div className="ml-auto hidden items-center gap-3 md:flex">
+          {!user.is_admin && <div className="ml-auto md:order-last md:ml-0"><NotificationBell /></div>}
+          <div className={`hidden items-center gap-3 md:flex ${user.is_admin ? "ml-auto" : "md:ml-auto"}`}>
             <Link to="/account" className="text-sm font-medium text-slate-700 hover:text-slate-900">
               {user.name} <Badge tone="role">{user.role_label}</Badge>
             </Link>
@@ -62,7 +64,7 @@ export default function Layout() {
               Log out
             </button>
           </div>
-          <button className="ml-auto rounded-lg p-2 text-slate-600 hover:bg-slate-100 md:hidden" onClick={() => setOpen(!open)} aria-label="Menu">
+          <button className={`${user.is_admin ? "ml-auto" : ""} rounded-lg p-2 text-slate-600 hover:bg-slate-100 md:hidden`} onClick={() => setOpen(!open)} aria-label="Menu">
             <svg className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
               <path strokeLinecap="round" d="M4 6h16M4 12h16M4 18h16" />
             </svg>

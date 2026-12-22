@@ -8,6 +8,14 @@ which this server hands out for every non-API path. All data goes through
 rules as the command-line app. Every change is saved to data/state.json
 (requests, bookings, doctors) and data/users.json (accounts).
 
+Automatic matching: with ``auto_match_every`` set (main.py sets it), a
+background thread empties the request queue every few seconds, highest
+priority first, and straight away when an emergency arrives. Waiting a few
+seconds instead of matching each request the instant it arrives lets the
+heap's urgency order decide who gets a scarce doctor. Each owner then gets a
+notification (data/notifications.json): which doctor was assigned, or why
+no doctor was available and what to try instead.
+
 Security basics: passwords are hashed (auth.py), the session is a signed
 HttpOnly cookie, every POST/PUT/DELETE must send the session's CSRF token
 in an X-CSRF-Token header, logins lock for a minute after five failures,
@@ -18,6 +26,7 @@ Errors come back as JSON: {"errors": {field: message}} for invalid input
 """
 
 import functools
+import logging
 import os
 import secrets
 import threading
@@ -26,7 +35,7 @@ import time
 from flask import Flask, g, jsonify, request, send_from_directory, session
 from werkzeug.exceptions import HTTPException
 
-from hakimlink import matching, storage
+from hakimlink import matching, notifications, storage
 from hakimlink.auth import DEFAULT_USERS_PATH, ROLE_LABELS, SIGNUP_ROLES, AccountStore
 from hakimlink.models import Doctor, Request
 from hakimlink.structures import graph as town_graph
@@ -58,6 +67,7 @@ ROLE_HINTS = {
     "clinic": "A private clinic needing doctors",
     "health_center": "A public health center",
 }
+DEFAULT_AUTO_MATCH_SECONDS = 10
 MAX_FAILED_LOGINS = 5
 LOCKOUT_SECONDS = 60
 
@@ -90,17 +100,101 @@ class FormErrors(dict):
 
 
 class AppState:
-    """The engine and accounts the API shares, behind one lock."""
+    """The engine, accounts and notifications the API shares, behind one lock."""
 
-    def __init__(self, engine, accounts, state_path):
+    def __init__(self, engine, accounts, state_path, notes):
         self.engine = engine
         self.accounts = accounts
         self.state_path = state_path
+        self.notifications = notes
+        self.matcher = None         # AutoMatcher, when automatic matching is on
         self.lock = threading.RLock()
         self.failed_logins = {}     # username -> (failures, locked_until)
 
     def reset(self):
-        self.engine = storage.reset_state(self.state_path)
+        with self.lock:
+            self.engine = storage.reset_state(self.state_path)
+            self.notifications.clear()
+
+    # Every way a request gets processed goes through here, so its owner
+    # is always told the result.
+    def process_next(self):
+        """Match the highest-priority waiting request; None if nobody waits."""
+        with self.lock:
+            result = self.engine.process_next_request()
+            if result is not None:
+                self.notify_outcome(result)
+            return result
+
+    def process_all(self):
+        """Match everyone waiting; return (booked, not_matched)."""
+        booked = not_matched = 0
+        with self.lock:
+            while (result := self.process_next()) is not None:
+                if result.matched:
+                    booked += 1
+                else:
+                    not_matched += 1
+        return booked, not_matched
+
+    def notify_outcome(self, result):
+        owner = result.request.owner
+        if owner is not None:
+            self.notifications.add(owner, *outcome_notice(result),
+                                   request_id=result.request.request_id)
+
+    def notify_cancelled(self, request_id, doctor, why):
+        """Tell the owner that staff cancelled their booking with ``doctor``."""
+        request = self.engine.request_info(request_id)[0]
+        if request.owner is None:
+            return
+        slot = f"{format_time(request.start)}–{format_time(request.end)}"
+        self.notifications.add(
+            request.owner, notifications.CANCELLED,
+            f"Booking cancelled: {doctor.name}",
+            f"Your {request.specialty} booking with {doctor.name} today, {slot}, was "
+            f"cancelled {why}. We are sorry. You can send a new request and we will "
+            "find another doctor.",
+            request_id=request_id)
+
+
+class AutoMatcher:
+    """Background thread that processes the request queue on its own.
+
+    It wakes every ``every`` seconds, or at once when ``wake()`` is called
+    (an emergency was submitted), and matches everyone waiting.
+    """
+
+    def __init__(self, state, every, logger=None):
+        self.state = state
+        self.every = every
+        self.logger = logger or logging.getLogger(__name__)
+        self._wake = threading.Event()
+        self._stop = threading.Event()
+        self._thread = threading.Thread(target=self._run, name="hakimlink-matcher", daemon=True)
+
+    def start(self):
+        self._thread.start()
+        return self
+
+    def wake(self):
+        self._wake.set()
+
+    def stop(self, timeout=5):
+        self._stop.set()
+        self._wake.set()
+        self._thread.join(timeout)
+
+    def _run(self):
+        while not self._stop.is_set():
+            self._wake.wait(self.every)
+            self._wake.clear()
+            if self._stop.is_set():
+                break
+            try:
+                self.state.process_all()
+            except Exception:       # keep matching later requests whatever happens
+                self.logger.exception("Automatic matching failed")
 
 
 # ------------------------------------------------------------- serializers
@@ -154,6 +248,46 @@ def request_json(engine, accounts, req, status, outcome):
     return data
 
 
+def outcome_notice(result):
+    """(kind, title, message) telling a request's owner how it was processed."""
+    req = result.request
+    slot = f"{format_time(req.start)}–{format_time(req.end)}"
+    if result.matched:
+        doctor = result.doctor
+        where = (f"from {doctor.town}, {result.distance_km:g} km away" if result.distance_km
+                 else f"from {doctor.town}, in your town")
+        return (notifications.BOOKED,
+                f"Doctor assigned: {doctor.name}",
+                f"Your {req.specialty} request ({req.request_id}) is booked. {doctor.name} "
+                f"will come {where}, today {slot}. Cost: {result.fee_etb:,.0f} ETB.")
+
+    rid = req.request_id
+    if result.reason == matching.NO_SPECIALTY:
+        title = f"No {req.specialty} doctor available"
+        message = (f"There is no {req.specialty} doctor registered on HakimLink right now, "
+                   f"so request {rid} could not be booked. Try a General Practice doctor or "
+                   "your nearest health center.")
+    elif result.reason == matching.UNREACHABLE:
+        title = f"No {req.specialty} doctor can reach {req.town}"
+        message = (f"No verified {req.specialty} doctor can reach {req.town} by road right "
+                   f"now, so request {rid} could not be booked. Try another specialty or "
+                   "your nearest health center.")
+    elif result.reason == matching.ALL_BOOKED:
+        title = f"{req.specialty} doctors are busy at {format_time(req.start)}"
+        message = (f"Every {req.specialty} doctor near {req.town} is already booked for "
+                   f"{slot}, so request {rid} could not be booked.")
+        if result.suggested_doctor is not None and result.alternative_slot is not None:
+            message += (f" {result.suggested_doctor.name} ({result.suggested_doctor.town}) is "
+                        f"free from {format_time(result.alternative_slot)}: send a new "
+                        "request for that time.")
+        else:
+            message += " Send a new request for another time."
+    else:
+        title = "We could not find a doctor"
+        message = f"Request {rid} could not be booked: {result.reason}"
+    return notifications.NOT_MATCHED, title, message
+
+
 def describe_event(event):
     """{kind, text} for one activity-log entry."""
     kind = event.get("type", "event")
@@ -180,7 +314,14 @@ def describe_event(event):
 # ------------------------------------------------------------------- app
 
 def create_app(engine=None, accounts=None, state_path=storage.DEFAULT_STATE_PATH,
-               users_path=DEFAULT_USERS_PATH, secret_key=None, dist_dir=DIST_DIR):
+               users_path=DEFAULT_USERS_PATH, secret_key=None, dist_dir=DIST_DIR,
+               notifications_path=None, auto_match_every=0):
+    """Build the Flask app.
+
+    ``auto_match_every``: seconds between automatic matching rounds; 0 (the
+    default, used by tests) leaves matching to the admin's buttons.
+    ``notifications_path`` defaults to notifications.json next to state.json.
+    """
     app = Flask(__name__, static_folder=None)
     app.config.update(
         SECRET_KEY=secret_key or os.environ.get("HAKIMLINK_SECRET_KEY") or secrets.token_hex(32),
@@ -192,8 +333,13 @@ def create_app(engine=None, accounts=None, state_path=storage.DEFAULT_STATE_PATH
         engine = storage.open_engine(state_path)
     if accounts is None:
         accounts = AccountStore.from_file(users_path)
-    state = AppState(engine, accounts, state_path)
+    if notifications_path is None:
+        notifications_path = os.path.join(os.path.dirname(state_path) or ".", "notifications.json")
+    state = AppState(engine, accounts, state_path,
+                     notifications.NotificationStore(notifications_path))
     app.extensions["hakimlink"] = state
+    if auto_match_every and auto_match_every > 0:
+        state.matcher = AutoMatcher(state, auto_match_every, app.logger).start()
 
     # ------------------------------------------------------------ plumbing
 
@@ -292,6 +438,7 @@ def create_app(engine=None, accounts=None, state_path=storage.DEFAULT_STATE_PATH
             "statuses": STATUS_LABELS,
             "roles": [{"value": r, "label": ROLE_LABELS[r], "hint": ROLE_HINTS[r]}
                       for r in SIGNUP_ROLES],
+            "auto_match_every": state.matcher.every if state.matcher else None,
             "rules": {"username": USERNAME_RULES, "password": PASSWORD_RULES,
                       "phone": PHONE_RULES, "time": TIME_RULES, "license": LICENSE_RULES},
         }
@@ -486,12 +633,17 @@ def create_app(engine=None, accounts=None, state_path=storage.DEFAULT_STATE_PATH
             arrival_time=engine.next_arrival_time(), owner=g.account.username,
         )
         engine.submit_request(req)
-        position = engine.queue_position(req.request_id)
-        return {
-            "request": req_json(engine.request_info(req.request_id)),
-            "message": f"Request {req.request_id} submitted. It is number {position} in the "
-                       "queue; emergencies are served first.",
-        }, 201
+        if state.matcher is not None:
+            if req.urgency == 0:
+                state.matcher.wake()    # emergencies do not wait for the next round
+            message = (f"Request {req.request_id} sent. We are finding the nearest "
+                       f"{req.specialty} doctor now and will notify you here in a moment.")
+        else:
+            position = engine.queue_position(req.request_id)
+            message = (f"Request {req.request_id} submitted. It is number {position} in the "
+                       "queue; emergencies are served first.")
+        return {"request": req_json(engine.request_info(req.request_id)),
+                "message": message}, 201
 
     @app.get("/api/requests/mine")
     @login_required("user")
@@ -530,6 +682,26 @@ def create_app(engine=None, accounts=None, state_path=storage.DEFAULT_STATE_PATH
         return {"message": f"Thank you. {doctor.name}'s average rating is now {average:.1f}/5.",
                 "request": req_json(g.engine.request_info(request_id))}
 
+    # ------------------------------------------------------- notifications
+
+    @app.get("/api/notifications")
+    @login_required("user")
+    def my_notifications():
+        store = state.notifications
+        return {"unread": store.unread_count(g.account.username),
+                "notifications": store.for_user(g.account.username)}
+
+    @app.post("/api/notifications/read")
+    @login_required("user")
+    def read_notifications():
+        ids = body().get("ids")
+        if ids is not None and (not isinstance(ids, list)
+                                or not all(isinstance(i, int) and not isinstance(i, bool)
+                                           for i in ids)):
+            raise ApiError(400, "Send ids as a list of numbers, or leave it out for all.")
+        state.notifications.mark_read(g.account.username, ids)
+        return {"unread": state.notifications.unread_count(g.account.username)}
+
     # --------------------------------------------------------------- admin
 
     @app.get("/api/admin/dashboard")
@@ -549,12 +721,13 @@ def create_app(engine=None, accounts=None, state_path=storage.DEFAULT_STATE_PATH
             "pending_total": len(pending),
             "queue": [req_json(engine.request_info(r.request_id)) for r in pending[:12]],
             "activity": [describe_event(e) for e in list(engine.activity_log or [])[:8]],
+            "auto_match_every": state.matcher.every if state.matcher else None,
         }
 
     @app.post("/api/admin/process")
     @login_required("admin")
     def admin_process():
-        result = g.engine.process_next_request()
+        result = state.process_next()
         if result is None:
             return {"matched": None, "message": "The request queue is empty."}
         rid = result.request.request_id
@@ -573,12 +746,7 @@ def create_app(engine=None, accounts=None, state_path=storage.DEFAULT_STATE_PATH
     @app.post("/api/admin/process-all")
     @login_required("admin")
     def admin_process_all():
-        booked = not_matched = 0
-        while (result := g.engine.process_next_request()) is not None:
-            if result.matched:
-                booked += 1
-            else:
-                not_matched += 1
+        booked, not_matched = state.process_all()
         if booked + not_matched == 0:
             return {"booked": 0, "not_matched": 0, "message": "Nobody is waiting."}
         message = f"Done: {booked} request{'s' if booked != 1 else ''} got a doctor"
@@ -677,8 +845,12 @@ def create_app(engine=None, accounts=None, state_path=storage.DEFAULT_STATE_PATH
     @login_required("admin")
     def admin_remove_doctor(license_number):
         doctor = find_doctor_or_404(license_number)
-        bookings = len(g.engine.doctor_schedule(doctor.license_number))
+        schedule = g.engine.doctor_schedule(doctor.license_number)
+        affected = [g.engine.booked_request_id(doctor.license_number, s, e) for s, e in schedule]
+        bookings = len(schedule)
         g.engine.remove_doctor(doctor.license_number)
+        for request_id in filter(None, affected):
+            state.notify_cancelled(request_id, doctor, "because the doctor is no longer on HakimLink")
         return {"message": f"Removed {doctor.name} ({doctor.license_number})"
                            + (f"; {bookings} booking(s) cancelled." if bookings else ".")}
 
@@ -691,8 +863,11 @@ def create_app(engine=None, accounts=None, state_path=storage.DEFAULT_STATE_PATH
             value = data.get(key)
             if isinstance(value, bool) or not isinstance(value, (int, float)):
                 raise ApiError(400, errors={key: "Send the booking time as a number of hours."})
+        request_id = g.engine.booked_request_id(doctor.license_number, data["start"], data["end"])
         if not g.engine.cancel_booking(doctor.license_number, data["start"], data["end"]):
             raise ApiError(404, "That booking does not exist.")
+        if request_id is not None:
+            state.notify_cancelled(request_id, doctor, "by HakimLink staff")
         return {"message": f"Cancelled {doctor.name}'s booking "
                            f"{format_time(data['start'])}–{format_time(data['end'])}."}
 
@@ -749,8 +924,10 @@ def main():
     import argparse
     parser = argparse.ArgumentParser(description="Run the HakimLink web app.")
     parser.add_argument("--port", type=int, default=5000)
+    parser.add_argument("--match-every", type=float, default=DEFAULT_AUTO_MATCH_SECONDS,
+                        help="seconds between automatic matching rounds (0 = admin only)")
     args = parser.parse_args()
-    app = create_app()
+    app = create_app(auto_match_every=args.match_every)
     print(f"HakimLink is running at http://127.0.0.1:{args.port}  (Ctrl+C to stop)")
     app.run(host="127.0.0.1", port=args.port, debug=False, threaded=False)
 

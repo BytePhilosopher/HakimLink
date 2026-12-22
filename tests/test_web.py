@@ -388,3 +388,80 @@ def test_first_visit_loads_in_parallel_keep_one_csrf_token(app):
     assert status != 403
     fresh = app.test_client()
     assert fresh.post("/api/login", json={}, headers={"X-CSRF-Token": ""}).status_code == 403
+
+
+# ------------------------------------------- automatic matching + notifications
+
+def test_admin_processing_notifies_the_owner(user, admin, app):
+    user.post("/requests", REQUEST)
+    assert user.get("/notifications")[1] == {"unread": 0, "notifications": []}
+    while engine_of(app).request_info("REQ-00051")[1] == "waiting":
+        admin.post("/admin/process")
+    body = user.get("/notifications")[1]
+    assert body["unread"] == 1
+    note = body["notifications"][0]
+    outcome = engine_of(app).request_info("REQ-00051")[2]
+    assert note["kind"] == "booked" and note["request_id"] == "REQ-00051"
+    assert note["title"] == f"Doctor assigned: {outcome.doctor.name}"
+    assert "Cost:" in note["message"] and "09:00–10:00" in note["message"]
+    assert user.post("/notifications/read", {"ids": ["x"]})[0] == 400
+    assert user.post("/notifications/read", {})[1]["unread"] == 0
+    assert admin.get("/notifications")[0] == 403
+
+
+def test_not_matched_notification_explains_why_and_suggests_a_time(user, admin, app):
+    engine = engine_of(app)
+    admin.post("/admin/process-all")               # clear the sample queue first
+    # Book every Neurology doctor for 09:00-10:00, then ask for one more.
+    neurologists = [d for d in engine.all_doctors() if d.specialty == "Neurology" and d.verified]
+    for d in neurologists:
+        if not d.schedule.overlaps(9, 10):
+            d.schedule.insert(9, 10)
+    user.post("/requests", {**REQUEST, "specialty": "Neurology"})
+    admin.post("/admin/process")
+    note = user.get("/notifications")[1]["notifications"][0]
+    assert note["kind"] == "not_matched"
+    assert note["title"] == "Neurology doctors are busy at 09:00"
+    assert "is free from 10:00" in note["message"]
+
+
+def test_staff_cancellation_notifies_the_owner(user, admin, app):
+    user.post("/requests", REQUEST)
+    engine = engine_of(app)
+    while engine.request_info("REQ-00051")[1] == "waiting":
+        admin.post("/admin/process")
+    doctor = engine.request_info("REQ-00051")[2].doctor
+    admin.delete(f"/admin/doctors/{doctor.license_number}")
+    note = user.get("/notifications")[1]["notifications"][0]
+    assert note["kind"] == "cancelled" and "no longer on HakimLink" in note["message"]
+
+
+def test_notifications_survive_a_restart_and_reset_clears_them(user, admin, app, paths):
+    user.post("/requests", REQUEST)
+    admin.post("/admin/process-all")
+    patient = Api(make_app(paths))
+    patient.login(*PATIENT)
+    assert patient.get("/notifications")[1]["unread"] == 1
+    admin.post("/admin/reset")
+    assert user.get("/notifications")[1]["unread"] == 0
+
+
+def test_automatic_matching_processes_requests_without_an_admin(paths):
+    import time
+    app = create_app(state_path=paths["state"], users_path=paths["users"], secret_key="test",
+                     dist_dir=paths["dist"], auto_match_every=0.05)
+    state = app.extensions["hakimlink"]
+    try:
+        patient = Api(app)
+        patient.login(*PATIENT)
+        status, body = patient.post("/requests", REQUEST)
+        assert status == 201 and "will notify you" in body["message"]
+        assert patient.get("/meta")[1]["auto_match_every"] == 0.05
+        deadline = time.time() + 5
+        while state.engine.pending_requests() and time.time() < deadline:
+            time.sleep(0.02)
+        assert state.engine.pending_requests() == []
+        assert state.engine.request_info("REQ-00051")[1] == "booked"
+        assert patient.get("/notifications")[1]["notifications"][0]["kind"] == "booked"
+    finally:
+        state.matcher.stop()

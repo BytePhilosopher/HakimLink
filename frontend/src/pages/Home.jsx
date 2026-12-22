@@ -1,12 +1,13 @@
 import { Link } from "react-router-dom";
 import RequestCard from "../components/RequestCard.jsx";
 import { Loading, LoadError } from "../components/ui.jsx";
-import { useApi, useApp } from "../lib/app.jsx";
+import { useApi, useApp, useReloadOnNotification } from "../lib/app.jsx";
 import { specialtyHelp } from "../lib/plain.js";
 
 export default function Home() {
   const { user, meta } = useApp();
   const { data, error, loading, reload } = useApi("/requests/mine", { refreshEvery: 10000 });
+  useReloadOnNotification(reload);
 
   if (loading && !data) return <Loading />;
   if (error) return <LoadError error={error} />;

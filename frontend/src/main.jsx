@@ -5,7 +5,7 @@ import "./index.css";
 
 import Layout from "./components/Layout.jsx";
 import { Loading } from "./components/ui.jsx";
-import { AppProvider, ToastProvider, useApp } from "./lib/app.jsx";
+import { AppProvider, NotificationsProvider, ToastProvider, useApp } from "./lib/app.jsx";
 import Account from "./pages/Account.jsx";
 import DoctorProfile from "./pages/DoctorProfile.jsx";
 import FindDoctors from "./pages/FindDoctors.jsx";
@@ -72,7 +72,9 @@ createRoot(document.getElementById("root")).render(
     <BrowserRouter>
       <ToastProvider>
         <AppProvider>
-          <App />
+          <NotificationsProvider>
+            <App />
+          </NotificationsProvider>
         </AppProvider>
       </ToastProvider>
     </BrowserRouter>

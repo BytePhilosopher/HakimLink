@@ -20,6 +20,13 @@ NOT_MATCHED = "not matched"    # processed, but no doctor was free or reachable
 WITHDRAWN = "withdrawn"        # cancelled by its owner while still in the queue
 CANCELLED = "cancelled"        # booked, then the booking was cancelled
 
+# Why a request was not matched (MatchResult.reason). Kept as constants so
+# callers (e.g. the web app's notifications) can tell the cases apart.
+NO_SPECIALTY = "No doctor matches the requested specialty."
+UNREACHABLE = "No verified doctor is reachable from the request town."
+ALL_BOOKED = "All matching doctors are booked for the requested time."
+UNKNOWN_TOWN_PREFIX = "Unknown request town"
+
 
 @dataclass(frozen=True)
 class MatchResult:
@@ -415,7 +422,7 @@ class MatchingEngine:
         if not candidate_ids:
             return MatchResult(
                 request=request,
-                reason="No doctor matches the requested specialty.",
+                reason=NO_SPECIALTY,
             )
 
         try:
@@ -423,7 +430,7 @@ class MatchingEngine:
         except ValueError:
             return MatchResult(
                 request=request,
-                reason=f"Unknown request town {request.town!r}.",
+                reason=f"{UNKNOWN_TOWN_PREFIX} {request.town!r}.",
             )
         candidates = []
         for license_number in candidate_ids:
@@ -444,7 +451,7 @@ class MatchingEngine:
         if not candidates:
             return MatchResult(
                 request=request,
-                reason="No verified doctor is reachable from the request town.",
+                reason=UNREACHABLE,
             )
 
         for distance, _negative_rating, _license, doctor in candidates:
@@ -480,7 +487,7 @@ class MatchingEngine:
             distance_km=nearest[0],
             alternative_slot=alternative_slot,
             suggested_doctor=nearest[3],
-            reason="All matching doctors are booked for the requested time.",
+            reason=ALL_BOOKED,
         )
 
     def cancel_booking(self, license_number: str, start: float, end: float) -> bool:
@@ -503,6 +510,10 @@ class MatchingEngine:
             })
         self._changed()
         return True
+
+    def booked_request_id(self, license_number: str, start: float, end: float) -> Optional[str]:
+        """Id of the request behind a doctor's booking [start, end), or None."""
+        return self._booking_of.get((license_number, start, end))
 
     def _release_booking(self, license_number, start, end) -> None:
         """Mark the request behind a cancelled booking as cancelled."""

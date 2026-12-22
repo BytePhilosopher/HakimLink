@@ -52,15 +52,16 @@ export function ToastProvider({ children }) {
   const [toasts, setToasts] = useState([]);
   const nextId = useRef(1);
 
-  const notify = useCallback((message, kind = "success") => {
+  const notify = useCallback((message, kind = "success", ms = 6000) => {
     const id = nextId.current++;
     setToasts((list) => [...list, { id, message, kind }]);
-    setTimeout(() => setToasts((list) => list.filter((t) => t.id !== id)), 6000);
+    setTimeout(() => setToasts((list) => list.filter((t) => t.id !== id)), ms);
   }, []);
 
   const styles = {
     success: "border-emerald-200 bg-emerald-50 text-emerald-800",
     error: "border-red-200 bg-red-50 text-red-800",
+    warning: "border-amber-200 bg-amber-50 text-amber-900",
     info: "border-sky-200 bg-sky-50 text-sky-800",
   };
 
@@ -83,6 +84,93 @@ export function ToastProvider({ children }) {
 }
 
 export const useToast = () => useContext(ToastContext);
+
+// ------------------------------------------------------------- notifications
+
+/** Toast colour for each notification kind the API sends. */
+export const NOTE_TONE = { booked: "success", not_matched: "warning", cancelled: "error" };
+
+const NotificationsContext = createContext({ items: [], unread: 0, version: 0, markAllRead() {} });
+const POLL_MS = 5000;
+
+/**
+ * Polls /api/notifications for patient, clinic and health-center accounts.
+ * A notification that arrives while the page is open pops up as a toast, and
+ * `version` goes up so pages showing requests can reload them.
+ */
+export function NotificationsProvider({ children }) {
+  const { user } = useApp();
+  const notify = useToast();
+  const [state, setState] = useState({ items: [], unread: 0, version: 0 });
+  const seen = useRef(null); // ids already on screen; null until the first load
+  const enabled = Boolean(user && !user.is_admin);
+
+  useEffect(() => {
+    seen.current = null;
+    setState({ items: [], unread: 0, version: 0 });
+    if (!enabled) return undefined;
+    let cancelled = false;
+
+    const load = async () => {
+      let data;
+      try {
+        data = await get("/notifications");
+      } catch {
+        return; // try again on the next round
+      }
+      if (cancelled) return;
+      const fresh = data.notifications.filter((n) => !n.read && seen.current && !seen.current.has(n.id));
+      if (seen.current === null && data.unread > 0) {
+        notify(`You have ${data.unread} new notification${data.unread === 1 ? "" : "s"}. Open the bell to read them.`, "info");
+      }
+      fresh.slice().reverse().forEach((n) => notify(
+        <span><strong className="block">{n.title}</strong>{n.message}</span>,
+        NOTE_TONE[n.kind] ?? "info",
+        12000,
+      ));
+      seen.current = new Set(data.notifications.map((n) => n.id));
+      setState((s) => ({ items: data.notifications, unread: data.unread, version: s.version + (fresh.length ? 1 : 0) }));
+    };
+
+    load();
+    const id = setInterval(() => document.visibilityState === "visible" && load(), POLL_MS);
+    return () => {
+      cancelled = true;
+      clearInterval(id);
+    };
+  }, [enabled, user?.username, notify]);
+
+  const markAllRead = useCallback(async () => {
+    setState((s) => ({ ...s, unread: 0, items: s.items.map((n) => ({ ...n, read: true })) }));
+    try {
+      await post("/notifications/read", {});
+    } catch {
+      /* stays unread on the server; the next poll shows it again */
+    }
+  }, []);
+
+  return (
+    <NotificationsContext.Provider value={{ ...state, markAllRead }}>
+      {children}
+    </NotificationsContext.Provider>
+  );
+}
+
+export const useNotifications = () => useContext(NotificationsContext);
+
+/** Call `reload` whenever a new notification arrives. */
+export function useReloadOnNotification(reload) {
+  const { version } = useNotifications();
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    reload();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [version]);
+}
 
 // ------------------------------------------------------------- data loading
 

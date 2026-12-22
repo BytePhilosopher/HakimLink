@@ -1,10 +1,11 @@
 import { useLocation } from "react-router-dom";
 import RequestCard from "../components/RequestCard.jsx";
 import { ButtonLink, Card, Empty, Loading, LoadError, PageHeader } from "../components/ui.jsx";
-import { useApi } from "../lib/app.jsx";
+import { useApi, useReloadOnNotification } from "../lib/app.jsx";
 
 export default function MyRequests() {
   const { data, error, loading, reload } = useApi("/requests/mine", { refreshEvery: 10000 });
+  useReloadOnNotification(reload);
   const fresh = useLocation().state?.fresh;
 
   if (loading && !data) return <Loading />;

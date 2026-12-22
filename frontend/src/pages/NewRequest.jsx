@@ -73,7 +73,7 @@ export default function NewRequest() {
     setBusy(true);
     try {
       const data = await post("/requests", payload);
-      notify("Request sent.");
+      notify(data.message ?? "Request sent.", "success", 9000);
       navigate("/requests", { state: { fresh: data.request?.id } });
     } catch (err) {
       fail(err);

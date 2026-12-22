@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { post } from "../lib/api.js";
-import { birr, km, useToast } from "../lib/app.jsx";
+import { birr, km, useApp, useToast } from "../lib/app.jsx";
 import { clock, clockRange, specialtyHelp } from "../lib/plain.js";
 import { Badge, Button, ButtonLink, StarPicker, StatusBadge } from "./ui.jsx";
 
@@ -41,6 +41,7 @@ function Message({ tone, children }) {
 
 export default function RequestCard({ request: r, onChanged, highlight = false }) {
   const notify = useToast();
+  const { meta } = useApp();
   const [busy, setBusy] = useState(null);
 
   const act = async (kind, path, body) => {
@@ -79,7 +80,17 @@ export default function RequestCard({ request: r, onChanged, highlight = false }
 
       {r.status === "waiting" && (
         <Message tone="amber">
-          You are <strong>number {r.queue_position}</strong> in line.
+          {meta?.auto_match_every ? (
+            <>
+              <p className="flex items-center gap-2 font-medium">
+                <span className="relative flex h-2.5 w-2.5"><span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-amber-400 opacity-75" /><span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-amber-500" /></span>
+                Finding the nearest {r.specialty} doctor for you…
+              </p>
+              <p className="mt-1 text-sm">You are <strong>number {r.queue_position}</strong> in line. We will notify you as soon as a doctor is assigned.</p>
+            </>
+          ) : (
+            <>You are <strong>number {r.queue_position}</strong> in line.</>
+          )}
         </Message>
       )}
 
