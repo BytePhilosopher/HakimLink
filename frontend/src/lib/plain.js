@@ -24,6 +24,7 @@ export const specialtyHelp = (name) => SPECIALTY_HELP[name] ?? "";
 export const STATUS_TEXT = {
   waiting: "Finding a doctor",
   booked: "Doctor booked",
+  visited: "Visit done",
   "not matched": "No doctor found",
   withdrawn: "Cancelled by you",
   cancelled: "Booking cancelled",

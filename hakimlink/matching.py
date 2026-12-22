@@ -19,6 +19,7 @@ BOOKED = "booked"              # matched to a doctor
 NOT_MATCHED = "not matched"    # processed, but no doctor was free or reachable
 WITHDRAWN = "withdrawn"        # cancelled by its owner while still in the queue
 CANCELLED = "cancelled"        # booked, then the booking was cancelled
+VISITED = "visited"            # booked, and the doctor confirmed the visit took place
 
 # Why a request was not matched (MatchResult.reason). Kept as constants so
 # callers (e.g. the web app's notifications) can tell the cases apart.
@@ -378,13 +379,15 @@ class MatchingEngine:
         return self._rated.get(str(request_id))
 
     def rate_request(self, request_id, stars: int, owner: Optional[str] = None) -> float:
-        """Rate the doctor of a booked request, once per request; returns the new average."""
+        """Rate the doctor once the visit took place, once per request; returns the new average."""
         request, status, outcome = self.request_info(request_id)
         if owner is not None and request.owner != owner:
             raise KeyError(f"No request with id {request_id!r}")
         key = str(request_id)
-        if status != BOOKED:
-            raise ValueError(f"Request {key} is {status}; only booked requests can be rated.")
+        if status not in (BOOKED, VISITED):
+            raise ValueError(f"Request {key} is {status}; only visited requests can be rated.")
+        if status == BOOKED:
+            raise ValueError(f"Request {key} is booked; you can rate the doctor after the visit.")
         if self._rated.contains(key):
             raise ValueError(f"You already rated the doctor for request {key}.")
         average = self.rate_doctor(outcome.doctor.license_number, stars)
@@ -493,11 +496,15 @@ class MatchingEngine:
     def cancel_booking(self, license_number: str, start: float, end: float) -> bool:
         """Remove a confirmed booking and log the cancellation.
 
-        Returns False if the doctor has no booking for exactly [start, end).
+        Returns False if the doctor has no booking for exactly [start, end),
+        and raises ValueError if that visit already took place.
         """
         doctor = self.doctor_table.get(license_number)
         if doctor is None:
             raise KeyError(f"No doctor registered with license {license_number!r}")
+        request_id = self._booking_of.get((license_number, start, end))
+        if request_id is not None and self._status.get(request_id) == VISITED:
+            raise ValueError("This visit already took place; it cannot be cancelled.")
         if not doctor.schedule.delete(start, end):
             return False
         self._release_booking(license_number, start, end)
@@ -511,6 +518,45 @@ class MatchingEngine:
         self._changed()
         return True
 
+    def mark_visited(self, request_id, license_number: Optional[str] = None) -> None:
+        """Record that the doctor visited: BOOKED -> VISITED.
+
+        With ``license_number`` given, only the booked doctor may confirm it.
+        The time stays in the doctor's schedule, since they spent it on the visit.
+        """
+        request, status, outcome = self.request_info(request_id)
+        key = str(request_id)
+        if license_number is not None and (
+                outcome is None or outcome.doctor is None
+                or outcome.doctor.license_number != license_number):
+            raise KeyError(f"No visit {key} for this doctor")
+        if status == VISITED:
+            raise ValueError(f"Visit {key} is already marked as done.")
+        if status != BOOKED:
+            raise ValueError(f"Request {key} is {status}; only booked visits can be marked as done.")
+        self._status.put(key, VISITED)
+        if self.activity_log is not None:
+            self.activity_log.add_head({
+                "type": "visit",
+                "request": request,
+                "doctor": outcome.doctor,
+                "start": outcome.start,
+                "end": outcome.end,
+            })
+        self._changed()
+
+    def requests_for_doctor(self, license_number: str) -> list:
+        """Booked, visited and cancelled requests matched to one doctor, oldest first: O(R)."""
+        found = []
+        for key in self._submitted:
+            entry = self.request_info(key)
+            outcome = entry[2]
+            if (entry[1] in (BOOKED, VISITED, CANCELLED) and outcome is not None
+                    and outcome.doctor is not None
+                    and outcome.doctor.license_number == license_number):
+                found.append(entry)
+        return found
+
     def booked_request_id(self, license_number: str, start: float, end: float) -> Optional[str]:
         """Id of the request behind a doctor's booking [start, end), or None."""
         return self._booking_of.get((license_number, start, end))
@@ -521,7 +567,8 @@ class MatchingEngine:
         request_id = self._booking_of.get(key)
         if request_id is not None:
             self._booking_of.remove(key)
-            self._status.put(request_id, CANCELLED)
+            if self._status.get(request_id) == BOOKED:   # a finished visit stays visited
+                self._status.put(request_id, CANCELLED)
 
     def restore_request(self, request: Request, status: str,
                         outcome: Optional[MatchResult] = None,
@@ -543,7 +590,7 @@ class MatchingEngine:
             owned.append(key)
         if outcome is not None:
             self._outcomes.put(key, outcome)
-            if status == BOOKED:
+            if status in (BOOKED, VISITED):
                 self._booking_of.put(
                     (outcome.doctor.license_number, outcome.start, outcome.end), key)
         if rating is not None:

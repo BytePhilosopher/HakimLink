@@ -32,7 +32,7 @@ def test_create_rejects_taken_username_weak_password_and_bad_role():
     with pytest.raises(ValueError, match="username"):
         store.create("selam", "selam2026x", "patient", name="Selam")
     with pytest.raises(ValueError):
-        store.create("selam", "Strong2026", "doctor", name="Selam")
+        store.create("selam", "Strong2026", "nurse", name="Selam")
     assert len(store) == 1
 
 
@@ -83,7 +83,7 @@ def test_broken_or_duplicate_records_are_rejected():
     with pytest.raises(ValueError, match="duplicate"):
         AccountStore([record, record])
     with pytest.raises(ValueError, match="role"):
-        AccountStore([{**record, "role": "doctor"}])
+        AccountStore([{**record, "role": "nurse"}])
     with pytest.raises(ValueError, match="salt"):
         AccountStore([{**record, "salt": ""}])
 

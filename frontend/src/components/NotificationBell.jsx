@@ -1,11 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { useNotifications } from "../lib/app.jsx";
+import { useApp, useNotifications } from "../lib/app.jsx";
 
 const ICON = {
   booked: { mark: "✓", style: "bg-emerald-100 text-emerald-700" },
   not_matched: { mark: "!", style: "bg-amber-100 text-amber-700" },
   cancelled: { mark: "×", style: "bg-red-100 text-red-700" },
+  visited: { mark: "★", style: "bg-emerald-100 text-emerald-700" },
+  assigned: { mark: "+", style: "bg-sky-100 text-sky-700" },
+  approved: { mark: "✓", style: "bg-emerald-100 text-emerald-700" },
+  rejected: { mark: "!", style: "bg-red-100 text-red-700" },
 };
 
 function when(iso) {
@@ -24,6 +28,7 @@ export default function NotificationBell() {
   const [open, setOpen] = useState(false);
   const box = useRef(null);
   const navigate = useNavigate();
+  const { user } = useApp();
 
   useEffect(() => {
     if (!open) return undefined;
@@ -61,7 +66,9 @@ export default function NotificationBell() {
           <p className="border-b border-slate-100 px-4 py-3 text-sm font-semibold text-slate-900">Notifications</p>
           {items.length === 0 ? (
             <p className="px-4 py-8 text-center text-sm text-slate-500">
-              Nothing yet. We will tell you here when a doctor is assigned to your request.
+              {user.is_doctor
+                ? "Nothing yet. We will tell you here about your registration and new visits."
+                : "Nothing yet. We will tell you here when a doctor is assigned to your request."}
             </p>
           ) : (
             <ul className="max-h-[28rem] divide-y divide-slate-100 overflow-y-auto">
@@ -72,7 +79,7 @@ export default function NotificationBell() {
                     <button className="flex w-full gap-3 px-4 py-3 text-left hover:bg-slate-50"
                       onClick={() => {
                         setOpen(false);
-                        navigate("/requests", { state: { fresh: n.request_id } });
+                        navigate(user.is_doctor ? "/doctor" : "/requests", { state: { fresh: n.request_id } });
                       }}>
                       <span className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-sm font-bold ${icon.style}`}>{icon.mark}</span>
                       <span className="min-w-0">

@@ -25,6 +25,7 @@ Errors come back as JSON: {"errors": {field: message}} for invalid input
 (status 400) and {"error": message} otherwise (401, 403, 404, 409).
 """
 
+import datetime
 import functools
 import logging
 import os
@@ -36,7 +37,10 @@ from flask import Flask, g, jsonify, request, send_from_directory, session
 from werkzeug.exceptions import HTTPException
 
 from hakimlink import matching, notifications, storage
-from hakimlink.auth import DEFAULT_USERS_PATH, ROLE_LABELS, SIGNUP_ROLES, AccountStore
+from hakimlink.auth import (
+    APPROVED, DEFAULT_USERS_PATH, PENDING, REJECTED, REMOVED, ROLE_LABELS, SIGNUP_ROLES,
+    AccountStore,
+)
 from hakimlink.models import Doctor, Request
 from hakimlink.structures import graph as town_graph
 from hakimlink.validation import (
@@ -58,10 +62,13 @@ URGENCY = [
 STATUS_LABELS = {
     matching.WAITING: "Waiting",
     matching.BOOKED: "Booked",
+    matching.VISITED: "Visited",
     matching.NOT_MATCHED: "Not matched",
     matching.WITHDRAWN: "Withdrawn",
     matching.CANCELLED: "Cancelled",
 }
+APPLICATION_LABELS = {PENDING: "Waiting for review", APPROVED: "Approved",
+                      REJECTED: "Not approved", REMOVED: "Removed"}
 ROLE_HINTS = {
     "patient": "Requesting care for yourself or family",
     "clinic": "A private clinic needing doctors",
@@ -115,6 +122,18 @@ class AppState:
         with self.lock:
             self.engine = storage.reset_state(self.state_path)
             self.notifications.clear()
+            # Doctors approved since the sample data was made are no longer in
+            # the registry: send them back to the admin's review list.
+            for account in self.accounts.accounts():
+                if (account.doctor_status == APPROVED
+                        and self.engine.find_doctor(account.license) is None):
+                    account.application.update(
+                        status=PENDING, note="The demo data was reset; waiting for approval again.")
+            self.accounts.save()
+
+    def doctor_account(self, doctor):
+        """The account linked to a registry doctor, or None (sample doctors have none)."""
+        return self.accounts.by_license(doctor.license_number) if doctor else None
 
     # Every way a request gets processed goes through here, so its owner
     # is always told the result.
@@ -138,10 +157,31 @@ class AppState:
         return booked, not_matched
 
     def notify_outcome(self, result):
-        owner = result.request.owner
-        if owner is not None:
-            self.notifications.add(owner, *outcome_notice(result),
-                                   request_id=result.request.request_id)
+        req = result.request
+        if req.owner is not None:
+            self.notifications.add(req.owner, *outcome_notice(result), request_id=req.request_id)
+        doctor_account = self.doctor_account(result.doctor) if result.matched else None
+        if doctor_account is not None:
+            patient = self.accounts.get(req.owner) if req.owner else None
+            who = (f"{patient.name} ({req.requester}), {patient.phone}" if patient
+                   else f"a {req.requester.lower()} (sample data)")
+            self.notifications.add(
+                doctor_account.username, notifications.ASSIGNED,
+                f"New visit: {req.specialty} in {req.town}, {format_time(req.start)}",
+                f"You are booked for {req.request_id} today, "
+                f"{format_time(req.start)}–{format_time(req.end)} in {req.town}, for {who}. "
+                f"Fee: {result.fee_etb:,.0f} ETB. Mark it as visited after the visit.",
+                request_id=req.request_id)
+
+    def notify_doctor_cancelled(self, request, doctor, by_whom):
+        account = self.doctor_account(doctor)
+        if account is not None:
+            self.notifications.add(
+                account.username, notifications.CANCELLED,
+                f"Visit cancelled: {request.request_id}",
+                f"Your visit in {request.town} today, {format_time(request.start)}–"
+                f"{format_time(request.end)}, was cancelled {by_whom}. The time is free again.",
+                request_id=request.request_id)
 
     def notify_cancelled(self, request_id, doctor, why):
         """Tell the owner that staff cancelled their booking with ``doctor``."""
@@ -156,6 +196,20 @@ class AppState:
             f"cancelled {why}. We are sorry. You can send a new request and we will "
             "find another doctor.",
             request_id=request_id)
+
+    def notify_doctor_decision(self, account):
+        app = account.application
+        if app["status"] == APPROVED:
+            self.notifications.add(
+                account.username, notifications.APPROVED, "Your registration is approved",
+                f"We checked license {account.license}. You are now listed as a "
+                f"{app['specialty']} doctor in {account.town} and can be booked by patients.")
+        else:
+            title = ("Your profile was removed" if app["status"] == REMOVED
+                     else "Your registration was not approved")
+            self.notifications.add(account.username, notifications.REJECTED, title,
+                                   f"Reason: {app['note']} You can correct your details and "
+                                   "send them again.")
 
 
 class AutoMatcher:
@@ -210,6 +264,45 @@ def account_json(account):
         "username": account.username, "role": account.role, "role_label": account.role_label,
         "name": account.name, "town": account.town, "phone": account.phone,
         "created": account.created, "is_admin": account.is_admin,
+        "is_doctor": account.is_doctor, "license": account.license or None,
+        "doctor_status": account.doctor_status,
+    }
+
+
+def application_json(account, engine):
+    """A doctor's registration as the admin and the doctor see it."""
+    app = account.application or {}
+    existing = engine.find_doctor(account.license) if account.license else None
+    return {
+        "username": account.username, "name": account.name, "phone": account.phone,
+        "town": account.town, "license": account.license,
+        "specialty": app.get("specialty"), "languages": app.get("languages", []),
+        "rate": app.get("rate"), "status": app.get("status"),
+        "status_label": APPLICATION_LABELS.get(app.get("status"), app.get("status")),
+        "note": app.get("note") or None, "submitted": app.get("submitted"),
+        "reviewed": app.get("reviewed"), "reviewed_by": app.get("reviewed_by"),
+        # Already in the registry (e.g. the sample data): the admin can compare.
+        "registry": doctor_json(existing) if existing else None,
+    }
+
+
+def visit_json(accounts, entry):
+    """One booking as the doctor sees it: who, where, when, and how to reach them."""
+    req, status, outcome = entry
+    patient = accounts.get(req.owner) if req.owner else None
+    return {
+        "id": str(req.request_id), "specialty": req.specialty, "town": req.town,
+        "start": req.start, "end": req.end,
+        "time": f"{format_time(req.start)}–{format_time(req.end)}",
+        "urgency_label": URGENCY[req.urgency]["label"],
+        "status": status, "status_label": STATUS_LABELS.get(status, status),
+        "patient": {
+            "name": patient.name if patient else f"{req.requester} (sample data)",
+            "type": req.requester,
+            # The phone is shared only while the visit is on, or for the record after it.
+            "phone": patient.phone if patient and status != matching.CANCELLED else None,
+        },
+        "distance_km": _km(outcome.distance_km), "fee_etb": outcome.fee_etb,
     }
 
 
@@ -306,6 +399,9 @@ def describe_event(event):
                 f" ({km:g} km away)" if km is not None else "")
         elif kind == "cancellation":
             text = f"{name}'s booking {slot} was cancelled"
+        elif kind == "visit":
+            req = event.get("request")
+            text = f"{name} completed the visit {slot} in {getattr(req, 'town', '')}".rstrip()
         else:
             text = f"{kind} {name} {slot}"
     return {"kind": kind, "text": text}
@@ -396,8 +492,10 @@ def create_app(engine=None, accounts=None, state_path=storage.DEFAULT_STATE_PATH
                     raise ApiError(401, "Please log in first.")
                 if role == "admin" and not g.account.is_admin:
                     raise ApiError(403, "This is for administrators.")
-                if role == "user" and g.account.is_admin:
+                if role == "user" and g.account.role not in SIGNUP_ROLES:
                     raise ApiError(403, "This is for patient, clinic and health-center accounts.")
+                if role == "doctor" and not g.account.is_doctor:
+                    raise ApiError(403, "This is for doctor accounts.")
                 return view(*args, **kwargs)
             return wrapped
         return decorate
@@ -492,6 +590,71 @@ def create_app(engine=None, accounts=None, state_path=storage.DEFAULT_STATE_PATH
             errors["password2"] = "The two passwords do not match."
         errors.raise_if_any()
         account = g.accounts.create(username, password, role, name=name, town=town, phone=phone)
+        _start_session(account)
+        return {"user": account_json(account), "csrf": session["csrf"]}, 201
+
+    def parse_application(data):
+        """Validate a doctor's sign-up or corrected application; FormErrors on problems."""
+        errors = FormErrors()
+        engine = g.engine
+        me = g.account.username if g.account else None
+
+        def free_license(raw):
+            license_number = parse_license(raw)
+            holder = g.accounts.by_license(license_number)
+            if holder is not None and holder.username != me:
+                raise ValueError(f"license {license_number} already belongs to another account. "
+                                 "If it is yours, contact HakimLink.")
+            return license_number
+
+        values = {
+            "name": errors.check("name", parse_doctor_name, data.get("name")),
+            "license": errors.check("license", free_license, data.get("license")),
+            "specialty": errors.check(
+                "specialty", lambda raw: pick(raw, list(engine.specialties()), "specialty"),
+                data.get("specialty")),
+            "town": errors.check("town", lambda raw: pick(raw, towns(), "town"), data.get("town")),
+            "phone": errors.check("phone", parse_phone, data.get("phone")),
+            "rate": errors.check("rate", parse_rate, data.get("rate")),
+        }
+        languages = data.get("languages")
+        if not isinstance(languages, list) or not languages:
+            errors["languages"] = "Choose at least one language."
+        elif any(lang not in LANGUAGES for lang in languages):
+            errors["languages"] = "Choose languages from the list."
+        values["languages"] = [lang for lang in LANGUAGES if lang in (languages or [])]
+        return values, errors
+
+    def new_application(values):
+        return {"specialty": values["specialty"], "languages": values["languages"],
+                "rate": values["rate"], "status": PENDING, "note": "",
+                "submitted": _now(), "reviewed": None, "reviewed_by": None}
+
+    @app.post("/api/signup/doctor")
+    def signup_doctor():
+        data = body()
+        values, errors = parse_application(data)
+
+        def available(raw):
+            username = parse_username(raw, for_signup=True)
+            if g.accounts.exists(username):
+                raise ValueError(f"the username {username!r} is already taken.")
+            return username
+
+        username = errors.check("username", available, data.get("username"))
+        password = data.get("password") or ""
+        password_error = _password_error(password, username or "")
+        if password_error:
+            errors["password"] = password_error
+        elif (data.get("password2") or "") != password:
+            errors["password2"] = "The two passwords do not match."
+        if data.get("confirm") is not True:
+            errors["confirm"] = "Confirm that the license is yours and the details are true."
+        errors.raise_if_any()
+        account = g.accounts.create(
+            username, password, "doctor", name=values["name"], town=values["town"],
+            phone=values["phone"], license=values["license"],
+            application=new_application(values))
         _start_session(account)
         return {"user": account_json(account), "csrf": session["csrf"]}, 201
 
@@ -661,6 +824,8 @@ def create_app(engine=None, accounts=None, state_path=storage.DEFAULT_STATE_PATH
         except ValueError as exc:
             raise ApiError(409, str(exc)) from None
         if status == matching.CANCELLED:
+            req, _, outcome = g.engine.request_info(request_id)
+            state.notify_doctor_cancelled(req, outcome.doctor, "by the patient")
             message = f"Request {request_id} cancelled; the doctor's time slot is free again."
         else:
             message = f"Request {request_id} cancelled and removed from the queue."
@@ -685,14 +850,14 @@ def create_app(engine=None, accounts=None, state_path=storage.DEFAULT_STATE_PATH
     # ------------------------------------------------------- notifications
 
     @app.get("/api/notifications")
-    @login_required("user")
+    @login_required()
     def my_notifications():
         store = state.notifications
         return {"unread": store.unread_count(g.account.username),
                 "notifications": store.for_user(g.account.username)}
 
     @app.post("/api/notifications/read")
-    @login_required("user")
+    @login_required()
     def read_notifications():
         ids = body().get("ids")
         if ids is not None and (not isinstance(ids, list)
@@ -701,6 +866,76 @@ def create_app(engine=None, accounts=None, state_path=storage.DEFAULT_STATE_PATH
             raise ApiError(400, "Send ids as a list of numbers, or leave it out for all.")
         state.notifications.mark_read(g.account.username, ids)
         return {"unread": state.notifications.unread_count(g.account.username)}
+
+    # -------------------------------------------------------------- doctor
+
+    def my_registry_entry():
+        """The signed-in doctor's registry profile; 403 unless approved."""
+        doctor = g.engine.find_doctor(g.account.license)
+        if g.account.doctor_status != APPROVED or doctor is None:
+            raise ApiError(403, "Your registration has not been approved yet.")
+        return doctor
+
+    @app.get("/api/doctor/me")
+    @login_required("doctor")
+    def doctor_home():
+        account, engine = g.account, g.engine
+        doctor = engine.find_doctor(account.license)
+        approved = account.doctor_status == APPROVED and doctor is not None
+        visits = [visit_json(g.accounts, e) for e in engine.requests_for_doctor(account.license)] \
+            if approved else []
+        upcoming = sorted((v for v in visits if v["status"] == matching.BOOKED),
+                          key=lambda v: (v["start"], v["id"]))
+        done = [v for v in reversed(visits) if v["status"] != matching.BOOKED]
+        return {
+            "application": application_json(account, engine),
+            "profile": doctor_json(doctor) if approved else None,
+            "upcoming": upcoming,
+            "history": done,
+            "stats": {
+                "upcoming": len(upcoming),
+                "visited": sum(v["status"] == matching.VISITED for v in visits),
+                "earned_etb": sum(v["fee_etb"] or 0 for v in visits
+                                  if v["status"] == matching.VISITED),
+            },
+        }
+
+    @app.put("/api/doctor/application")
+    @login_required("doctor")
+    def doctor_resubmit():
+        account = g.account
+        if account.doctor_status == APPROVED:
+            raise ApiError(409, "You are already approved. Ask an admin to change your profile.")
+        values, errors = parse_application(body())
+        errors.raise_if_any()
+        account.name, account.town, account.phone = values["name"], values["town"], values["phone"]
+        account.license = values["license"]
+        account.application = new_application(values)
+        g.accounts.save()
+        return {"user": account_json(account),
+                "application": application_json(account, g.engine),
+                "message": "Sent. An admin will check your license and reply here."}
+
+    @app.post("/api/doctor/visits/<request_id>/visited")
+    @login_required("doctor")
+    def doctor_mark_visited(request_id):
+        doctor = my_registry_entry()
+        try:
+            g.engine.mark_visited(request_id, license_number=doctor.license_number)
+        except KeyError:
+            raise ApiError(404, "This visit is not one of yours.") from None
+        except ValueError as exc:
+            raise ApiError(409, str(exc)) from None
+        entry = g.engine.request_info(request_id)
+        req = entry[0]
+        if req.owner is not None:
+            state.notifications.add(
+                req.owner, notifications.VISITED, f"Visit completed: {doctor.name}",
+                f"{doctor.name} marked your visit today, {format_time(req.start)}–"
+                f"{format_time(req.end)}, as done. How was it? You can now rate the doctor "
+                "on My requests.", request_id=req.request_id)
+        return {"message": f"Visit {request_id} marked as done. Thank you!",
+                "visit": visit_json(g.accounts, entry)}
 
     # --------------------------------------------------------------- admin
 
@@ -722,6 +957,7 @@ def create_app(engine=None, accounts=None, state_path=storage.DEFAULT_STATE_PATH
             "queue": [req_json(engine.request_info(r.request_id)) for r in pending[:12]],
             "activity": [describe_event(e) for e in list(engine.activity_log or [])[:8]],
             "auto_match_every": state.matcher.every if state.matcher else None,
+            "doctor_signups": sum(a.doctor_status == PENDING for a in g.accounts.accounts()),
         }
 
     @app.post("/api/admin/process")
@@ -850,7 +1086,16 @@ def create_app(engine=None, accounts=None, state_path=storage.DEFAULT_STATE_PATH
         bookings = len(schedule)
         g.engine.remove_doctor(doctor.license_number)
         for request_id in filter(None, affected):
-            state.notify_cancelled(request_id, doctor, "because the doctor is no longer on HakimLink")
+            if g.engine.request_info(request_id)[1] == matching.CANCELLED:
+                state.notify_cancelled(request_id, doctor,
+                                       "because the doctor is no longer on HakimLink")
+        account = state.doctor_account(doctor)
+        if account is not None and account.doctor_status == APPROVED:
+            account.application.update(status=REMOVED, reviewed=_now(),
+                                       reviewed_by=g.account.username,
+                                       note="Your profile was taken out of the registry by an admin.")
+            g.accounts.save()
+            state.notify_doctor_decision(account)
         return {"message": f"Removed {doctor.name} ({doctor.license_number})"
                            + (f"; {bookings} booking(s) cancelled." if bookings else ".")}
 
@@ -864,10 +1109,16 @@ def create_app(engine=None, accounts=None, state_path=storage.DEFAULT_STATE_PATH
             if isinstance(value, bool) or not isinstance(value, (int, float)):
                 raise ApiError(400, errors={key: "Send the booking time as a number of hours."})
         request_id = g.engine.booked_request_id(doctor.license_number, data["start"], data["end"])
-        if not g.engine.cancel_booking(doctor.license_number, data["start"], data["end"]):
+        try:
+            cancelled = g.engine.cancel_booking(doctor.license_number, data["start"], data["end"])
+        except ValueError as exc:
+            raise ApiError(409, str(exc)) from None
+        if not cancelled:
             raise ApiError(404, "That booking does not exist.")
         if request_id is not None:
             state.notify_cancelled(request_id, doctor, "by HakimLink staff")
+            state.notify_doctor_cancelled(g.engine.request_info(request_id)[0], doctor,
+                                          "by HakimLink staff")
         return {"message": f"Cancelled {doctor.name}'s booking "
                            f"{format_time(data['start'])}–{format_time(data['end'])}."}
 
@@ -875,6 +1126,63 @@ def create_app(engine=None, accounts=None, state_path=storage.DEFAULT_STATE_PATH
     @login_required("admin")
     def admin_activity():
         return {"events": [describe_event(e) for e in (g.engine.activity_log or [])]}
+
+    @app.get("/api/admin/doctor-signups")
+    @login_required("admin")
+    def admin_doctor_signups():
+        wanted = request.args.get("status", PENDING)
+        if wanted not in (*APPLICATION_LABELS, "all"):
+            raise ApiError(404, "Unknown status filter.")
+        doctors = [a for a in g.accounts.accounts() if a.is_doctor]
+        counts = {s: sum(a.doctor_status == s for a in doctors) for s in APPLICATION_LABELS}
+        chosen = [a for a in doctors if wanted == "all" or a.doctor_status == wanted]
+        chosen.sort(key=lambda a: (a.application or {}).get("submitted") or "")
+        return {"counts": counts, "labels": APPLICATION_LABELS,
+                "signups": [application_json(a, g.engine) for a in chosen]}
+
+    def pending_signup_or_error(username):
+        account = g.accounts.get(username.lower())
+        if account is None or not account.is_doctor:
+            raise ApiError(404, "No doctor sign-up with that username.")
+        if account.doctor_status != PENDING:
+            raise ApiError(409, f"This sign-up is already {APPLICATION_LABELS[account.doctor_status].lower()}.")
+        return account
+
+    @app.post("/api/admin/doctor-signups/<username>/approve")
+    @login_required("admin")
+    def admin_approve_doctor(username):
+        account = pending_signup_or_error(username)
+        if body().get("license_checked") is not True:
+            raise ApiError(400, errors={"license_checked":
+                                        "Confirm that you checked the license first."})
+        app_data = account.application
+        fields = {"name": account.name, "specialty": app_data["specialty"], "town": account.town,
+                  "rate": app_data["rate"], "languages": list(app_data["languages"])}
+        if g.engine.find_doctor(account.license) is not None:
+            g.engine.update_doctor(account.license, **fields, verified=True)
+        else:
+            g.engine.register_doctor(Doctor(license_number=account.license, verified=True, **fields))
+        app_data.update(status=APPROVED, note="", reviewed=_now(), reviewed_by=g.account.username)
+        g.accounts.save()
+        state.notify_doctor_decision(account)
+        return {"message": f"Approved {account.name} ({account.license}). They can now be booked.",
+                "signup": application_json(account, g.engine)}
+
+    @app.post("/api/admin/doctor-signups/<username>/reject")
+    @login_required("admin")
+    def admin_reject_doctor(username):
+        account = pending_signup_or_error(username)
+        reason = " ".join(str(body().get("reason") or "").split())
+        if not 10 <= len(reason) <= 300:
+            raise ApiError(400, errors={"reason": "Tell the doctor why, in 10 to 300 characters."})
+        if reason[-1] not in ".!?":
+            reason += "."
+        account.application.update(status=REJECTED, note=reason, reviewed=_now(),
+                                   reviewed_by=g.account.username)
+        g.accounts.save()
+        state.notify_doctor_decision(account)
+        return {"message": f"Sent {account.name} the reason. They can correct it and send it again.",
+                "signup": application_json(account, g.engine)}
 
     @app.get("/api/admin/users")
     @login_required("admin")
@@ -903,6 +1211,10 @@ def create_app(engine=None, accounts=None, state_path=storage.DEFAULT_STATE_PATH
 
 
 # ------------------------------------------------------------------ helpers
+
+def _now():
+    return datetime.datetime.now().isoformat(timespec="seconds")
+
 
 def _choice(raw, options):
     value = clean(raw)

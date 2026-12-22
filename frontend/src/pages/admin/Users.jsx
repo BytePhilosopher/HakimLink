@@ -13,7 +13,10 @@ export default function Users() {
           {data.users.map((u) => (
             <tr key={u.username} className="hover:bg-slate-50">
               <td className="td font-semibold">{u.username}</td>
-              <td className="td"><Badge tone="role">{u.role_label}</Badge></td>
+              <td className="td">
+                <Badge tone="role">{u.role_label}</Badge>
+                {u.is_doctor && <span className="ml-1 text-xs text-slate-500">{u.doctor_status}</span>}
+              </td>
               <td className="td">{u.name}</td>
               <td className="td">{u.town || "—"}</td>
               <td className="td whitespace-nowrap">{u.phone || "—"}</td>

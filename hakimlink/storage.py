@@ -19,7 +19,7 @@ import json
 import os
 
 from hakimlink import data_loader
-from hakimlink.matching import BOOKED, WAITING, MatchingEngine, MatchResult
+from hakimlink.matching import BOOKED, VISITED, WAITING, MatchingEngine, MatchResult
 from hakimlink.models import Doctor, Request
 from hakimlink.structures import min_heap
 from hakimlink.structures.hash_table import HashTable
@@ -183,8 +183,8 @@ def engine_from_dict(data, activity_log=None):
             engine.submit_request(request)
         else:
             outcome = _outcome(engine, request, record.get("outcome"))
-            if record["status"] == BOOKED and (outcome is None or outcome.doctor is None):
-                raise ValueError(f"booked request {request.request_id} has no doctor")
+            if record["status"] in (BOOKED, VISITED) and (outcome is None or outcome.doctor is None):
+                raise ValueError(f"{record['status']} request {request.request_id} has no doctor")
             engine.restore_request(request, record["status"], outcome, record.get("rating"))
 
     engine._sequence = data.get("sequence", engine._sequence)

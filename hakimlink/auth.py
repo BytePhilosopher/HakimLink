@@ -6,7 +6,11 @@ keeps a random salt and a PBKDF2-SHA256 hash, and a login recomputes the
 hash and compares the two in constant time.
 
 Roles: patient, clinic and health_center accounts are created by sign-up
-in the CLI; admin accounts only from the command line:
+(CLI or web). Doctor accounts sign up on the web: they carry a license
+number and an ``application`` (specialty, languages, rate, review status)
+that an admin approves after checking the license; only then is the doctor
+added to the registry and offered to patients. Admin accounts are created
+only from the command line:
 
     python -m hakimlink.auth create-admin USERNAME
 
@@ -22,6 +26,7 @@ import os
 import secrets
 import sys
 from dataclasses import asdict, dataclass
+from typing import Optional
 
 from hakimlink.structures.hash_table import HashTable
 from hakimlink.validation import check_password, parse_username
@@ -33,9 +38,16 @@ ROLE_LABELS = {
     "patient": "Patient",
     "clinic": "Clinic",
     "health_center": "Health Center",
+    "doctor": "Doctor",
     "admin": "Admin",
 }
-SIGNUP_ROLES = ("patient", "clinic", "health_center")
+SIGNUP_ROLES = ("patient", "clinic", "health_center")   # the general sign-up form
+
+# A doctor's application, as stored in Account.application["status"].
+PENDING = "pending"        # waiting for an admin to check the license
+APPROVED = "approved"      # in the registry; can be matched to patients
+REJECTED = "rejected"      # the admin gave a reason; the doctor can correct and resend
+REMOVED = "removed"        # was approved, then taken out of the registry
 
 
 def hash_password(password, salt_hex=None):
@@ -58,6 +70,8 @@ class Account:
     salt: str = ""
     password_hash: str = ""
     created: str = ""
+    license: str = ""                  # doctors only
+    application: Optional[dict] = None  # doctors only: see PENDING / APPROVED / ...
 
     @property
     def role_label(self):
@@ -66,6 +80,14 @@ class Account:
     @property
     def is_admin(self):
         return self.role == "admin"
+
+    @property
+    def is_doctor(self):
+        return self.role == "doctor"
+
+    @property
+    def doctor_status(self):
+        return (self.application or {}).get("status") if self.is_doctor else None
 
 
 class AccountStore:
@@ -128,7 +150,15 @@ class AccountStore:
     def exists(self, username):
         return self._table.contains(username)
 
-    def create(self, username, password, role, name, town="", phone=""):
+    def by_license(self, license_number):
+        """The doctor account holding a license number, or None: O(A)."""
+        for _, account in self._table.items():
+            if account.is_doctor and account.license == license_number:
+                return account
+        return None
+
+    def create(self, username, password, role, name, town="", phone="",
+               license="", application=None):
         """Validate and add a new account, save, and return it."""
         username = parse_username(username)
         if role not in ROLE_LABELS:
@@ -141,6 +171,7 @@ class AccountStore:
             username=username, role=role, name=name, town=town, phone=phone,
             salt=salt, password_hash=digest,
             created=datetime.date.today().isoformat(),
+            license=license, application=application,
         )
         self._table.register(username, account)
         self.save()

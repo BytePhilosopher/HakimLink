@@ -56,6 +56,7 @@ STATUS_TEXT = {
     matching.NOT_MATCHED: "NOT MATCHED",
     matching.WITHDRAWN: "WITHDRAWN",
     matching.CANCELLED: "CANCELLED",
+    matching.VISITED: "VISITED",
 }
 
 START_MENU = ("HakimLink: find a licensed doctor near you", [
@@ -293,7 +294,7 @@ def _status_line(engine, request, status, outcome):
     if status == matching.WAITING:
         position = engine.queue_position(request.request_id)
         return f"{label}: number {position} in the queue"
-    if status == matching.BOOKED:
+    if status in (matching.BOOKED, matching.VISITED):
         doctor = outcome.doctor
         text = (f"{label}: {doctor.name} ({doctor.town}, {outcome.distance_km:g} km away), "
                 f"fee {outcome.fee_etb:g} ETB")
@@ -542,10 +543,10 @@ def _cancel_request(session):
 def _rate_doctor(session):
     engine = session.engine
     entries = [e for e in engine.requests_for(session.account.username)
-               if e[1] == matching.BOOKED and engine.rating_for(e[0].request_id) is None]
+               if e[1] == matching.VISITED and engine.rating_for(e[0].request_id) is None]
     print("\nRate a doctor (type 'cancel' to go back).")
     if not entries:
-        print("You can rate a doctor after a request of yours is booked, once per booking.")
+        print("You can rate a doctor after they have visited you, once per visit.")
         return
     for number, (request, _status, outcome) in enumerate(entries, start=1):
         print(f"{number:>3}) {outcome.doctor.name} for {_request_summary(request)}")
@@ -813,6 +814,9 @@ def _greeting(session):
 
 def _session_loop(session):
     account = session.account
+    if account.role == "doctor":
+        print("Doctor accounts use the web app: python main.py --web")
+        return
     if account.is_admin:
         title, items, actions = "Admin", ADMIN_MENU, ADMIN_ACTIONS
     else:

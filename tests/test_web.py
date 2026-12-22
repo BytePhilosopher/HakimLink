@@ -110,7 +110,8 @@ def test_session_and_meta_are_public(anon):
     status, meta = anon.get("/meta")
     assert "Adama" in meta["towns"] and meta["specialties"]["Pediatrics"] == 6
     assert [u["label"] for u in meta["urgency"]] == ["Emergency", "Urgent", "Routine"]
-    assert list(meta["statuses"]) == ["waiting", "booked", "not matched", "withdrawn", "cancelled"]
+    assert list(meta["statuses"]) == ["waiting", "booked", "visited", "not matched",
+                                     "withdrawn", "cancelled"]
 
 
 def test_endpoints_need_login_and_the_right_role(anon, user, admin):
@@ -226,6 +227,8 @@ def test_request_survives_restart_then_gets_booked_and_rated(user, paths):
     patient.login(*PATIENT)
     mine = patient.get("/requests/mine")[1]["requests"][0]
     assert mine["status"] == "booked" and mine["doctor"]["name"] and mine["fee_etb"] > 0
+    assert patient.post("/requests/REQ-00051/rate", {"stars": "5"})[0] == 409   # not visited yet
+    engine_of(restarted).mark_visited("REQ-00051")
     status, body = patient.post("/requests/REQ-00051/rate", {"stars": "5"})
     assert status == 200 and "average rating is now" in body["message"]
     assert patient.post("/requests/REQ-00051/rate", {"stars": "4"})[0] == 409
@@ -406,7 +409,7 @@ def test_admin_processing_notifies_the_owner(user, admin, app):
     assert "Cost:" in note["message"] and "09:00–10:00" in note["message"]
     assert user.post("/notifications/read", {"ids": ["x"]})[0] == 400
     assert user.post("/notifications/read", {})[1]["unread"] == 0
-    assert admin.get("/notifications")[0] == 403
+    assert admin.get("/notifications")[1] == {"unread": 0, "notifications": []}
 
 
 def test_not_matched_notification_explains_why_and_suggests_a_time(user, admin, app):
@@ -465,3 +468,134 @@ def test_automatic_matching_processes_requests_without_an_admin(paths):
         assert patient.get("/notifications")[1]["notifications"][0]["kind"] == "booked"
     finally:
         state.matcher.stop()
+
+
+# ------------------------------------------------- doctor accounts and visits
+
+DOCTOR_SIGNUP = {
+    "username": "drmeron", "name": "Meron Alemu", "license": "MOH-2020-12345",
+    "specialty": "Cardiology", "town": "Adama", "phone": "0911000111",
+    "languages": ["Amharic", "English"], "rate": "800",
+    "password": "Meron2026x", "password2": "Meron2026x", "confirm": True,
+}
+
+
+def doctor_signup(app, **changes):
+    api = Api(app)
+    status, body = api.post("/signup/doctor", {**DOCTOR_SIGNUP, **changes})
+    assert status == 201, body
+    return api
+
+
+def test_doctor_signup_validates_and_waits_for_review(anon, user, app):
+    status, body = anon.post("/signup/doctor", {"languages": ["Klingon"], "license": "X"})
+    assert status == 400
+    assert {"username", "name", "license", "specialty", "town", "phone", "rate", "languages",
+            "password", "confirm"} <= set(body["errors"])
+    doctor = doctor_signup(app)
+    me = doctor.get("/session")[1]["user"]
+    assert me["is_doctor"] and me["name"] == "Dr. Meron Alemu" and me["doctor_status"] == "pending"
+    home = doctor.get("/doctor/me")[1]
+    assert home["application"]["status"] == "pending" and home["profile"] is None
+    assert engine_of(app).find_doctor("MOH-2020-12345") is None          # not bookable yet
+    assert doctor.post("/requests", REQUEST)[0] == 403                      # doctors don't request
+    assert doctor.post("/doctor/visits/REQ-00001/visited")[0] == 403
+    assert user.get("/doctor/me")[0] == 403
+    # The same license cannot be used by a second account.
+    status, body = Api(app).post("/signup/doctor", {**DOCTOR_SIGNUP, "username": "other"})
+    assert "already belongs to another account" in body["errors"]["license"]
+
+
+def test_admin_approves_after_checking_the_license(admin, app):
+    doctor = doctor_signup(app)
+    signups = admin.get("/admin/doctor-signups")[1]
+    assert signups["counts"]["pending"] == 1 and signups["signups"][0]["license"] == "MOH-2020-12345"
+    assert admin.get("/admin/dashboard")[1]["doctor_signups"] == 1
+    path = "/admin/doctor-signups/drmeron/approve"
+    assert admin.post(path, {})[1]["errors"]["license_checked"]
+    status, body = admin.post(path, {"license_checked": True})
+    assert status == 200 and "can now be booked" in body["message"]
+    registered = engine_of(app).find_doctor("MOH-2020-12345")
+    assert registered.verified and registered.specialty == "Cardiology" and registered.rate == 800
+    assert admin.post(path, {"license_checked": True})[0] == 409
+    note = doctor.get("/notifications")[1]["notifications"][0]
+    assert note["kind"] == "approved"
+    assert doctor.get("/doctor/me")[1]["profile"]["license"] == "MOH-2020-12345"
+    assert doctor.put("/doctor/application", DOCTOR_SIGNUP)[0] == 409
+
+
+def test_rejected_doctor_sees_the_reason_and_can_resend(admin, app):
+    doctor = doctor_signup(app)
+    path = "/admin/doctor-signups/drmeron/reject"
+    assert admin.post(path, {"reason": "bad"})[1]["errors"]["reason"]
+    assert admin.post(path, {"reason": "The license number is not in the MOH records"})[0] == 200
+    home = doctor.get("/doctor/me")[1]
+    assert home["application"]["status"] == "rejected"
+    assert home["application"]["note"] == "The license number is not in the MOH records."
+    assert doctor.get("/notifications")[1]["notifications"][0]["kind"] == "rejected"
+    status, body = doctor.put("/doctor/application", {**DOCTOR_SIGNUP, "license": "MOH-2020-54321"})
+    assert status == 200 and body["application"]["status"] == "pending"
+    assert body["application"]["note"] is None and body["user"]["license"] == "MOH-2020-54321"
+
+
+def test_booked_doctor_is_notified_marks_visited_then_patient_rates(user, admin, app):
+    engine = engine_of(app)
+    admin.post("/admin/process-all")                          # clear the sample queue
+    _, chosen = engine.doctors_near("Cardiology", "Adama")[0]  # who will get the next request
+    doctor = doctor_signup(app, license=chosen.license_number, name=chosen.name)
+    signup = admin.get("/admin/doctor-signups")[1]["signups"][0]
+    assert signup["registry"]["name"] == chosen.name          # admin sees the existing entry
+    admin.post("/admin/doctor-signups/drmeron/approve", {"license_checked": True})
+
+    user.post("/requests", REQUEST)
+    admin.post("/admin/process")
+    assert engine.request_info("REQ-00051")[2].doctor.license_number == chosen.license_number
+    note = doctor.get("/notifications")[1]["notifications"][0]
+    assert note["kind"] == "assigned" and "Abebe Kebede" in note["message"]
+    visit = doctor.get("/doctor/me")[1]["upcoming"][0]
+    assert visit["id"] == "REQ-00051" and visit["patient"]["phone"] == "+251911223344"
+
+    assert user.post("/requests/REQ-00051/rate", {"stars": "5"})[0] == 409
+    other = doctor_signup(app, username="drother", license="MOH-2020-99999")
+    assert other.post("/doctor/visits/REQ-00051/visited")[0] == 403      # not approved
+    status, body = doctor.post("/doctor/visits/REQ-00051/visited")
+    assert status == 200 and body["visit"]["status"] == "visited"
+    assert doctor.post("/doctor/visits/REQ-00051/visited")[0] == 409
+    home = doctor.get("/doctor/me")[1]
+    assert all(v["id"] != "REQ-00051" for v in home["upcoming"])
+    assert home["history"][0]["id"] == "REQ-00051"
+    assert home["stats"]["visited"] == 1 and home["stats"]["earned_etb"] > 0
+
+    mine = user.get("/requests/mine")[1]["requests"][0]
+    assert mine["status"] == "visited"
+    assert user.get("/notifications")[1]["notifications"][0]["kind"] == "visited"
+    assert user.post("/requests/REQ-00051/rate", {"stars": "5"})[0] == 200
+    assert user.post("/requests/REQ-00051/cancel")[0] == 409
+    outcome = engine.request_info("REQ-00051")[2]
+    path = f"/admin/doctors/{chosen.license_number}/cancel-booking"
+    assert admin.post(path, {"start": outcome.start, "end": outcome.end})[0] == 409
+
+
+def test_patient_cancel_notifies_the_doctor_and_removal_closes_the_account(user, admin, app):
+    engine = engine_of(app)
+    admin.post("/admin/process-all")
+    _, chosen = engine.doctors_near("Cardiology", "Adama")[0]
+    doctor = doctor_signup(app, license=chosen.license_number, name=chosen.name)
+    admin.post("/admin/doctor-signups/drmeron/approve", {"license_checked": True})
+    user.post("/requests", REQUEST)
+    admin.post("/admin/process")
+    user.post("/requests/REQ-00051/cancel")
+    note = doctor.get("/notifications")[1]["notifications"][0]
+    assert note["kind"] == "cancelled" and "by the patient" in note["message"]
+
+    admin.delete(f"/admin/doctors/{chosen.license_number}")
+    home = doctor.get("/doctor/me")[1]
+    assert home["application"]["status"] == "removed" and home["profile"] is None
+    assert doctor.get("/notifications")[1]["notifications"][0]["title"] == "Your profile was removed"
+
+
+def test_reset_sends_new_doctors_back_to_review(admin, app):
+    doctor_signup(app)
+    admin.post("/admin/doctor-signups/drmeron/approve", {"license_checked": True})
+    admin.post("/admin/reset")
+    assert admin.get("/admin/doctor-signups")[1]["counts"]["pending"] == 1

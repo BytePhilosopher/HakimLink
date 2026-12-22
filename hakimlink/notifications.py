@@ -15,9 +15,13 @@ import threading
 MAX_PER_USER = 50
 
 # Notification kinds (the frontend picks a colour and icon from these).
-BOOKED = "booked"
-NOT_MATCHED = "not_matched"
-CANCELLED = "cancelled"
+BOOKED = "booked"            # patient: a doctor was assigned
+NOT_MATCHED = "not_matched"  # patient: no doctor was available
+CANCELLED = "cancelled"      # patient or doctor: a booking was cancelled
+VISITED = "visited"          # patient: the doctor marked the visit as done
+ASSIGNED = "assigned"        # doctor: a new visit was booked for them
+APPROVED = "approved"        # doctor: registration approved
+REJECTED = "rejected"        # doctor: registration rejected or removed
 
 
 class NotificationStore:

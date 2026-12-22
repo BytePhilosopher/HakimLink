@@ -255,17 +255,25 @@ def test_cancel_waiting_and_booked_requests(run, engine):
     assert engine.find_doctor("MOH-2015-00231").schedule.in_order() == []
 
 
-def test_rate_only_own_booked_requests_once(run, engine):
+def test_rate_only_own_visited_requests_once(run, engine):
     out_before = run([*PATIENT, "5", *LOGOUT_EXIT])
-    assert "You can rate a doctor after a request of yours is booked" in out_before
+    assert "You can rate a doctor after they have visited you" in out_before
 
     _submit(engine, "R1", "abebe")
     engine.process_next_request()
+    assert "You can rate a doctor after they have visited you" in run([*PATIENT, "5", *LOGOUT_EXIT])
+    engine.mark_visited("R1")
     out = run([*PATIENT, "5", "1", "4.5", "5", "5", "3", *LOGOUT_EXIT])
     assert "give a whole number of stars from 1 (poor) to 5 (excellent)." in out
     assert "Dr. Dawit Bekele's average rating is now 4.6/5." in out
-    assert "You can rate a doctor after a request of yours is booked" in out
-    assert "You rated 5 star(s)." in out
+    assert "You can rate a doctor after they have visited you" in out
+    assert "VISITED: Dr. Dawit Bekele" in out and "You rated 5 star(s)." in out
+
+
+def test_doctor_accounts_are_sent_to_the_web_app(run, accounts):
+    accounts.create("drselam", "Selam2026x", "doctor", name="Dr. Selam Tesfaye")
+    out = run(["1", "drselam", "Selam2026x", "0"])
+    assert "Doctor accounts use the web app" in out
 
 
 def test_my_account_change_password_town_and_phone(run, accounts):

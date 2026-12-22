@@ -5,10 +5,10 @@ import { birr, km, useApp, useToast } from "../lib/app.jsx";
 import { clock, clockRange, specialtyHelp } from "../lib/plain.js";
 import { Badge, Button, ButtonLink, StarPicker, StatusBadge } from "./ui.jsx";
 
-/** Sent -> Finding a doctor -> Doctor booked */
+/** Sent -> Finding a doctor -> Doctor booked -> Visit done */
 function Tracker({ status }) {
-  const reached = status === "booked" ? 3 : 2;
-  const labels = ["Request sent", "Finding a doctor", "Doctor booked"];
+  const reached = { waiting: 2, booked: 3, visited: 4 }[status];
+  const labels = ["Request sent", "Finding a doctor", "Doctor booked", "Visit done"];
   return (
     <ol className="mt-4 flex items-center gap-2 text-xs sm:text-sm">
       {labels.map((label, i) => {
@@ -76,7 +76,7 @@ export default function RequestCard({ request: r, onChanged, highlight = false }
         </div>
       </div>
 
-      {["waiting", "booked"].includes(r.status) && <Tracker status={r.status} />}
+      {["waiting", "booked", "visited"].includes(r.status) && <Tracker status={r.status} />}
 
       {r.status === "waiting" && (
         <Message tone="amber">
@@ -94,18 +94,21 @@ export default function RequestCard({ request: r, onChanged, highlight = false }
         </Message>
       )}
 
-      {r.status === "booked" && r.doctor && (
+      {["booked", "visited"].includes(r.status) && r.doctor && (
         <Message tone="green">
+          {r.status === "visited" && <p className="mb-1 font-semibold">✓ {r.doctor.name} confirmed the visit.</p>}
           <p>
             <strong>
               <Link to={`/doctors/${r.doctor.license}`} className="underline decoration-emerald-400 underline-offset-2 hover:text-emerald-700">{r.doctor.name}</Link>
             </strong>{" "}
-            will come from {r.doctor.town}
+            {r.status === "visited" ? "came from" : "will come from"} {r.doctor.town}
             {r.distance_km ? ` (${km(r.distance_km)} away)` : " (same town)"}, {clockRange(r.time)}.
           </p>
           <p className="mt-1">Cost: <strong>{birr(r.fee_etb)}</strong></p>
           <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-emerald-200 pt-3">
-            {r.rating_given ? (
+            {r.status === "booked" ? (
+              <span className="text-emerald-800">You can rate the doctor after the visit.</span>
+            ) : r.rating_given ? (
               <span>Your rating: <span className="text-amber-500">{"★".repeat(r.rating_given)}</span><span className="text-slate-300">{"★".repeat(5 - r.rating_given)}</span></span>
             ) : (
               <>

@@ -50,7 +50,7 @@ export default function Account() {
               <div key={k} className="contents"><dt className="text-slate-500">{k}</dt><dd className="font-medium">{v}</dd></div>
             ))}
           </dl>
-          {!user.is_admin && (
+          {!user.is_admin && !user.is_doctor && (
             <form className="mt-6 space-y-4 border-t border-slate-100 pt-5" noValidate
               onSubmit={(e) => {
                 e.preventDefault();

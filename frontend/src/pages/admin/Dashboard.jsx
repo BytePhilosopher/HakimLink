@@ -73,6 +73,13 @@ export default function Dashboard() {
         </>}
       />
 
+      {data.doctor_signups > 0 && (
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-5 py-4 text-amber-900">
+          <p><strong>{data.doctor_signups}</strong> doctor{data.doctor_signups === 1 ? " is" : "s are"} waiting for a license check.</p>
+          <ButtonLink size="sm" to="/admin/doctor-signups">Review sign-ups</ButtonLink>
+        </div>
+      )}
+
       <div className="mb-6 grid grid-cols-2 gap-4 md:grid-cols-5">
         <Stat label={`Doctors (${data.verified} license checked)`} value={data.doctors} to="/admin/doctors" />
         <Stat label="Waiting for a doctor" value={data.pending_total} to="/admin/requests?status=waiting" tone="text-amber-600" />

@@ -37,7 +37,7 @@ export default function Login() {
     try {
       const user = await login(form.username, form.password);
       notify(`Welcome, ${user.name}.`);
-      navigate(location.state?.from ?? (user.is_admin ? "/admin" : "/"), { replace: true });
+      navigate(location.state?.from ?? (user.is_admin ? "/admin" : user.is_doctor ? "/doctor" : "/"), { replace: true });
     } catch (err) {
       setError(err);
       setForm((f) => ({ ...f, password: "" }));

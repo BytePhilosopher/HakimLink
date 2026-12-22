@@ -431,12 +431,15 @@ def test_only_the_owner_can_withdraw_or_rate(town_graph):
         engine.request_info("missing")
 
 
-def test_rate_request_once_and_only_when_booked(town_graph):
+def test_rate_request_once_and_only_after_the_visit(town_graph):
     doctor = make_doctor("MOH-1", "Bishoftu", rating=4)
     engine, _, _ = make_engine([owned_request("R1")], [doctor])
     with pytest.raises(ValueError, match="waiting"):
         engine.rate_request("R1", 5)
     engine.process_next_request()
+    with pytest.raises(ValueError, match="after the visit"):
+        engine.rate_request("R1", 5)
+    engine.mark_visited("R1")
     assert engine.rate_request("R1", 5, owner="abebe") == 4.5
     assert engine.rating_for("R1") == 5
     with pytest.raises(ValueError, match="already rated"):
@@ -481,3 +484,47 @@ def test_next_request_id_skips_ids_in_use():
     engine2, _, _ = make_engine([make_request("X")], [])
     engine2.submit_request(make_request("REQ-00002"))
     assert engine2.next_request_id() == "REQ-00003"
+
+
+def test_mark_visited_only_by_the_booked_doctor_and_only_once(town_graph, activity_log):
+    doctor = make_doctor("MOH-1", "Bishoftu")
+    engine, _, _ = make_engine([owned_request("R1"), owned_request("R2", start=9, end=10)],
+                               [doctor], activity_log)
+    with pytest.raises(ValueError, match="waiting"):
+        engine.mark_visited("R1")
+    engine.process_next_request()
+    with pytest.raises(KeyError):
+        engine.mark_visited("R1", license_number="MOH-OTHER")
+    engine.mark_visited("R1", license_number="MOH-1")
+    assert engine.request_info("R1")[1] == matching_module.VISITED
+    assert next(iter(activity_log))["type"] == "visit"
+    with pytest.raises(ValueError, match="already marked"):
+        engine.mark_visited("R1")
+    with pytest.raises(ValueError, match="visited"):
+        engine.withdraw_request("R1")
+    assert [e[0].request_id for e in engine.requests_for_doctor("MOH-1")] == ["R1"]
+
+
+def test_a_finished_visit_cannot_be_cancelled_and_survives_doctor_removal(town_graph):
+    doctor = make_doctor("MOH-1", "Bishoftu")
+    engine, _, _ = make_engine([owned_request("R1")], [doctor])
+    outcome = engine.process_next_request()
+    engine.mark_visited("R1")
+    with pytest.raises(ValueError, match="already took place"):
+        engine.cancel_booking("MOH-1", outcome.start, outcome.end)
+    engine.remove_doctor("MOH-1")
+    assert engine.request_info("R1")[1] == matching_module.VISITED
+
+
+def test_visited_requests_survive_save_and_load(town_graph, tmp_path):
+    from hakimlink import storage
+    doctor = make_doctor("MOH-1", "Bishoftu")
+    engine, _, _ = make_engine([owned_request("R1")], [doctor])
+    outcome = engine.process_next_request()
+    engine.mark_visited("R1")
+    path = tmp_path / "state.json"
+    storage.save_engine(engine, str(path))
+    loaded = storage.load_engine(str(path))
+    assert loaded.request_info("R1")[1] == matching_module.VISITED
+    with pytest.raises(ValueError, match="already took place"):
+        loaded.cancel_booking("MOH-1", outcome.start, outcome.end)

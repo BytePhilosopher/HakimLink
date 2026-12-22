@@ -10,9 +10,14 @@ const USER_NAV = [
   { to: "/requests", label: "My requests", end: true },
   { to: "/doctors", label: "Doctors" },
 ];
+const DOCTOR_NAV = [
+  { to: "/doctor", label: "My visits", end: true },
+  { to: "/doctors", label: "Doctors" },
+];
 const ADMIN_NAV = [
   { to: "/admin", label: "Dashboard", end: true },
   { to: "/admin/requests", label: "Requests" },
+  { to: "/admin/doctor-signups", label: "Doctor sign-ups" },
   { to: "/admin/doctors", label: "Doctors" },
   { to: "/admin/activity", label: "Activity" },
   { to: "/admin/users", label: "Accounts" },
@@ -32,7 +37,7 @@ export default function Layout() {
   const notify = useToast();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
-  const nav = user?.is_admin ? ADMIN_NAV : USER_NAV;
+  const nav = user?.is_admin ? ADMIN_NAV : user?.is_doctor ? DOCTOR_NAV : USER_NAV;
 
   const onLogout = async () => {
     await logout();
@@ -49,7 +54,7 @@ export default function Layout() {
     <div className="flex min-h-screen flex-col">
       <header className="sticky top-0 z-40 border-b border-slate-200 bg-white/90 backdrop-blur">
         <div className="mx-auto flex max-w-6xl items-center gap-6 px-4 py-3">
-          <Link to="/"><Logo /></Link>
+          <Link to={user.is_admin ? "/admin" : user.is_doctor ? "/doctor" : "/"}><Logo /></Link>
           <nav className="hidden flex-1 gap-1 md:flex">
             {nav.map((item) => (
               <NavLink key={item.to} to={item.to} end={item.end} className={linkClass}>{item.label}</NavLink>

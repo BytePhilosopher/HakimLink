@@ -30,13 +30,18 @@ export function AppProvider({ children }) {
     setUser(data.user);
     return data.user;
   };
+  const signupDoctor = async (fields) => {
+    const data = await post("/signup/doctor", fields);
+    setUser(data.user);
+    return data.user;
+  };
   const logout = async () => {
     await post("/logout");
     setUser(null);
   };
 
   return (
-    <AppContext.Provider value={{ user, setUser, meta, refreshMeta, login, signup, logout }}>
+    <AppContext.Provider value={{ user, setUser, meta, refreshMeta, login, signup, signupDoctor, logout }}>
       {children}
     </AppContext.Provider>
   );
@@ -88,7 +93,10 @@ export const useToast = () => useContext(ToastContext);
 // ------------------------------------------------------------- notifications
 
 /** Toast colour for each notification kind the API sends. */
-export const NOTE_TONE = { booked: "success", not_matched: "warning", cancelled: "error" };
+export const NOTE_TONE = {
+  booked: "success", not_matched: "warning", cancelled: "error", visited: "success",
+  assigned: "success", approved: "success", rejected: "error",
+};
 
 const NotificationsContext = createContext({ items: [], unread: 0, version: 0, markAllRead() {} });
 const POLL_MS = 5000;

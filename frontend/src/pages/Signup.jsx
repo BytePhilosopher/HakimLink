@@ -63,6 +63,9 @@ export default function Signup() {
           <Button type="submit" busy={busy}>Create account</Button>
           <Link to="/login" className="text-sm font-semibold text-brand-700 hover:underline">I already have an account</Link>
         </div>
+        <p className="border-t border-slate-100 pt-4 text-sm text-slate-600">
+          Are you a doctor? <Link to="/signup/doctor" className="font-semibold text-brand-700 hover:underline">Register as a doctor →</Link>
+        </p>
       </form>
     </AuthShell>
   );
