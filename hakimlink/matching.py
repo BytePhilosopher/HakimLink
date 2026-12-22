@@ -13,6 +13,13 @@ from hakimlink.structures import graph, min_heap
 from hakimlink.structures.hash_table import HashTable
 from hakimlink.structures.trie import Trie
 
+# Request statuses, as shown to the person who submitted the request.
+WAITING = "waiting"            # in the queue, not processed yet
+BOOKED = "booked"              # matched to a doctor
+NOT_MATCHED = "not matched"    # processed, but no doctor was free or reachable
+WITHDRAWN = "withdrawn"        # cancelled by its owner while still in the queue
+CANCELLED = "cancelled"        # booked, then the booking was cancelled
+
 
 @dataclass(frozen=True)
 class MatchResult:
@@ -51,6 +58,13 @@ class MatchingEngine:
         # requests with the same priority never compare the Request objects.
         self._sequence = 0
         self._latest_arrival = None
+        # Request tracking, all in the project's own Hash Table:
+        self._requests = HashTable()   # request id -> Request
+        self._status = HashTable()     # request id -> status (see constants above)
+        self._outcomes = HashTable()   # request id -> MatchResult once processed
+        self._by_owner = HashTable()   # username -> [request ids], oldest first
+        self._booking_of = HashTable() # (license, start, end) -> request id
+        self._rated = HashTable()      # request id -> stars given by its owner
 
     @classmethod
     def from_files(cls, doctors_path, towns_path, requests_path=None,
@@ -189,6 +203,8 @@ class MatchingEngine:
         self.specialty_trie.delete(doctor.specialty, license_number)
         for key in self._name_keys(doctor.name):
             self.name_trie.delete(key, license_number)
+        for start, end in bookings:
+            self._release_booking(license_number, start, end)
         if self.activity_log is not None:
             for start, end in bookings:
                 self.activity_log.add_head({
@@ -199,6 +215,38 @@ class MatchingEngine:
                 })
             self.activity_log.add_head({"type": "removal", "doctor": doctor})
         return doctor
+
+    def all_doctors(self) -> List[Doctor]:
+        """Every registered doctor, sorted by name: O(n log n)."""
+        doctors = [doctor for _, doctor in self.doctor_table.items()]
+        doctors.sort(key=lambda doctor: (doctor.name.lower(), doctor.license_number))
+        return doctors
+
+    def specialties(self) -> dict:
+        """Specialty name -> number of registered doctors offering it."""
+        counts = {}
+        for _, doctor in self.doctor_table.items():
+            counts[doctor.specialty] = counts.get(doctor.specialty, 0) + 1
+        return dict(sorted(counts.items()))
+
+    def doctors_near(self, specialty: str, town: str) -> List[tuple]:
+        """(road km, doctor) for one specialty, nearest first, then best rated.
+
+        Uses the same Trie lookup and Dijkstra run as matching. Doctors that
+        cannot be reached by road are left out. Raises ValueError for an
+        unknown town.
+        """
+        distances = graph.dijkstra(town)
+        found = []
+        for license_number in self.specialty_trie.search_exact(specialty):
+            doctor = self.doctor_table.get(license_number)
+            if doctor is None:
+                continue
+            distance = distances.get(doctor.town, inf)
+            if distance != inf:
+                found.append((distance, doctor))
+        found.sort(key=lambda item: (item[0], -item[1].rating, item[1].license_number))
+        return found
 
     def doctor_schedule(self, license_number: str) -> list:
         """A doctor's bookings in time order, as (start, end) pairs."""
@@ -233,14 +281,26 @@ class MatchingEngine:
         )
         if self._latest_arrival is None or arrival_time > self._latest_arrival:
             self._latest_arrival = arrival_time
+        key = str(request_id)
+        self._requests.put(key, request)
+        self._status.put(key, WAITING)
+        if request.owner is not None:
+            owned = self._by_owner.get(request.owner)
+            if owned is None:
+                owned = []
+                self._by_owner.put(request.owner, owned)
+            owned.append(key)
 
     def next_arrival_time(self) -> float:
         """An arrival time later than every request submitted so far."""
         return 0 if self._latest_arrival is None else self._latest_arrival + 1
 
     def next_request_id(self) -> str:
-        """An ID for the next submitted request, e.g. REQ-00051."""
-        return f"REQ-{self._sequence + 1:05d}"
+        """An unused ID for the next submitted request, e.g. REQ-00051."""
+        number = self._sequence + 1
+        while self._requests.contains(f"REQ-{number:05d}"):
+            number += 1
+        return f"REQ-{number:05d}"
 
     def pending_requests(self) -> List[Request]:
         """Queued requests in the order they will be processed.
@@ -250,16 +310,95 @@ class MatchingEngine:
         heap_copy = list(self.request_heap)
         ordered = []
         while not min_heap.is_empty(heap_copy):
-            ordered.append(min_heap.extract_min(heap_copy)[-1])
+            request = min_heap.extract_min(heap_copy)[-1]
+            if self._status.get(str(request.request_id)) != WITHDRAWN:
+                ordered.append(request)
         return ordered
 
-    def process_next_request(self) -> Optional[MatchResult]:
-        """Process the highest-priority request, or return None for an empty heap."""
-        try:
-            request = min_heap.extract_min(self.request_heap)[-1]
-        except IndexError:
+    def queue_position(self, request_id) -> Optional[int]:
+        """1 if the request is processed next; None if it is not waiting."""
+        if self._status.get(str(request_id)) != WAITING:
             return None
+        for position, request in enumerate(self.pending_requests(), start=1):
+            if str(request.request_id) == str(request_id):
+                return position
+        return None
 
+    def request_info(self, request_id):
+        """(request, status, MatchResult or None). KeyError for an unknown id."""
+        key = str(request_id)
+        request = self._requests.get(key)
+        if request is None:
+            raise KeyError(f"No request with id {request_id!r}")
+        return request, self._status.get(key), self._outcomes.get(key)
+
+    def requests_for(self, owner: str) -> list:
+        """Every request an account submitted, oldest first, as request_info tuples."""
+        return [self.request_info(key) for key in (self._by_owner.get(owner) or [])]
+
+    def withdraw_request(self, request_id, owner: Optional[str] = None) -> str:
+        """Cancel a waiting or booked request and return its new status.
+
+        A waiting request is marked withdrawn and skipped when it reaches the
+        top of the heap (lazy deletion: O(1) now instead of an O(R) search of
+        the heap array). A booked request frees the doctor's time slot.
+        With ``owner`` given, only that account's requests can be withdrawn.
+        """
+        request, status, outcome = self.request_info(request_id)
+        if owner is not None and request.owner != owner:
+            raise KeyError(f"No request with id {request_id!r}")
+        key = str(request_id)
+        if status == WAITING:
+            self._status.put(key, WITHDRAWN)
+            return WITHDRAWN
+        if status == BOOKED:
+            self.cancel_booking(outcome.doctor.license_number, outcome.start, outcome.end)
+            return CANCELLED
+        raise ValueError(f"Request {key} is {status}; only waiting or booked requests can be cancelled.")
+
+    def rating_for(self, request_id) -> Optional[int]:
+        """Stars the owner gave for a booked request, or None."""
+        return self._rated.get(str(request_id))
+
+    def rate_request(self, request_id, stars: int, owner: Optional[str] = None) -> float:
+        """Rate the doctor of a booked request, once per request; returns the new average."""
+        request, status, outcome = self.request_info(request_id)
+        if owner is not None and request.owner != owner:
+            raise KeyError(f"No request with id {request_id!r}")
+        key = str(request_id)
+        if status != BOOKED:
+            raise ValueError(f"Request {key} is {status}; only booked requests can be rated.")
+        if self._rated.contains(key):
+            raise ValueError(f"You already rated the doctor for request {key}.")
+        average = self.rate_doctor(outcome.doctor.license_number, stars)
+        self._rated.put(key, stars)
+        return average
+
+    def process_next_request(self) -> Optional[MatchResult]:
+        """Process the highest-priority request, or return None for an empty heap.
+
+        Withdrawn requests are dropped as they reach the top of the heap.
+        """
+        while True:
+            try:
+                request = min_heap.extract_min(self.request_heap)[-1]
+            except IndexError:
+                return None
+            if self._status.get(str(request.request_id)) != WITHDRAWN:
+                break
+
+        result = self._match(request)
+        key = str(request.request_id)
+        self._outcomes.put(key, result)
+        if result.matched:
+            self._status.put(key, BOOKED)
+            self._booking_of.put((result.doctor.license_number, result.start, result.end), key)
+        else:
+            self._status.put(key, NOT_MATCHED)
+        return result
+
+    def _match(self, request: Request) -> MatchResult:
+        """Find the nearest free doctor for one request and book them."""
         candidate_ids = self.specialty_trie.search_exact(request.specialty)
         if not candidate_ids:
             return MatchResult(
@@ -342,6 +481,7 @@ class MatchingEngine:
             raise KeyError(f"No doctor registered with license {license_number!r}")
         if not doctor.schedule.delete(start, end):
             return False
+        self._release_booking(license_number, start, end)
         if self.activity_log is not None:
             self.activity_log.add_head({
                 "type": "cancellation",
@@ -350,6 +490,14 @@ class MatchingEngine:
                 "end": end,
             })
         return True
+
+    def _release_booking(self, license_number, start, end) -> None:
+        """Mark the request behind a cancelled booking as cancelled."""
+        key = (license_number, start, end)
+        request_id = self._booking_of.get(key)
+        if request_id is not None:
+            self._booking_of.remove(key)
+            self._status.put(request_id, CANCELLED)
 
     def rate_doctor(self, license_number: str, stars: int) -> float:
         """Record a 1–5 star rating and return the doctor's new average."""

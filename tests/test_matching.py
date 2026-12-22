@@ -367,3 +367,117 @@ def test_remove_last_doctor_of_a_specialty_prunes_the_trie():
 def test_next_request_id_follows_submissions():
     engine, _, _ = make_engine([make_request("A"), make_request("B")], [])
     assert engine.next_request_id() == "REQ-00003"
+
+
+# ------------------------------------------------------- request tracking
+
+from hakimlink import matching as matching_module  # noqa: E402
+
+
+def owned_request(request_id, owner="abebe", **kwargs):
+    request = make_request(request_id, **kwargs)
+    request.owner = owner
+    return request
+
+
+def test_status_moves_from_waiting_to_booked_and_is_listed_per_owner(town_graph):
+    doctor = make_doctor("MOH-1", "Bishoftu")
+    engine, _, _ = make_engine(
+        [owned_request("R1"), owned_request("R2", owner="selam", start=9, end=10)], [doctor])
+
+    assert engine.queue_position("R1") == 1
+    assert [info[1] for info in engine.requests_for("abebe")] == [matching_module.WAITING]
+    engine.process_next_request()
+    request, status, outcome = engine.request_info("R1")
+    assert status == matching_module.BOOKED and outcome.doctor is doctor
+    assert engine.queue_position("R1") is None
+    assert engine.queue_position("R2") == 1
+    assert engine.requests_for("nobody") == []
+
+
+def test_withdrawn_request_is_skipped_lazily(town_graph):
+    doctor = make_doctor("MOH-1", "Bishoftu")
+    engine, heap, _ = make_engine(
+        [owned_request("R1", urgency=0), owned_request("R2", urgency=2, start=9, end=10)],
+        [doctor])
+
+    assert engine.withdraw_request("R1", owner="abebe") == matching_module.WITHDRAWN
+    assert len(heap) == 2                                    # still in the array
+    assert [r.request_id for r in engine.pending_requests()] == ["R2"]
+    assert engine.process_next_request().request.request_id == "R2"
+    assert engine.process_next_request() is None
+    with pytest.raises(ValueError, match="withdrawn"):
+        engine.withdraw_request("R1")
+
+
+def test_withdrawing_a_booked_request_frees_the_slot(town_graph, activity_log):
+    doctor = make_doctor("MOH-1", "Bishoftu")
+    engine, _, _ = make_engine([owned_request("R1")], [doctor], activity_log)
+    engine.process_next_request()
+
+    assert engine.withdraw_request("R1", owner="abebe") == matching_module.CANCELLED
+    assert doctor.schedule.in_order() == []
+    assert engine.request_info("R1")[1] == matching_module.CANCELLED
+
+
+def test_only_the_owner_can_withdraw_or_rate(town_graph):
+    engine, _, _ = make_engine([owned_request("R1")], [make_doctor("MOH-1", "Bishoftu")])
+    with pytest.raises(KeyError):
+        engine.withdraw_request("R1", owner="selam")
+    engine.process_next_request()
+    with pytest.raises(KeyError):
+        engine.rate_request("R1", 5, owner="selam")
+    with pytest.raises(KeyError):
+        engine.request_info("missing")
+
+
+def test_rate_request_once_and_only_when_booked(town_graph):
+    doctor = make_doctor("MOH-1", "Bishoftu", rating=4)
+    engine, _, _ = make_engine([owned_request("R1")], [doctor])
+    with pytest.raises(ValueError, match="waiting"):
+        engine.rate_request("R1", 5)
+    engine.process_next_request()
+    assert engine.rate_request("R1", 5, owner="abebe") == 4.5
+    assert engine.rating_for("R1") == 5
+    with pytest.raises(ValueError, match="already rated"):
+        engine.rate_request("R1", 5)
+
+
+def test_admin_cancel_and_doctor_removal_mark_the_request_cancelled(town_graph):
+    a = make_doctor("MOH-1", "Bishoftu")
+    engine, _, _ = make_engine(
+        [owned_request("R1"), owned_request("R2", start=9, end=10)], [a])
+    engine.process_next_request()
+    engine.process_next_request()
+
+    engine.cancel_booking("MOH-1", 14, 15)
+    assert engine.request_info("R1")[1] == matching_module.CANCELLED
+    engine.remove_doctor("MOH-1")
+    assert engine.request_info("R2")[1] == matching_module.CANCELLED
+
+
+def test_unmatched_request_is_marked_not_matched(town_graph):
+    engine, _, _ = make_engine([owned_request("R1", specialty="Oncology")], [])
+    engine.process_next_request()
+    assert engine.request_info("R1")[1] == matching_module.NOT_MATCHED
+
+
+def test_doctors_near_orders_by_road_distance(town_graph):
+    near = make_doctor("MOH-1", "Bishoftu")
+    far = make_doctor("MOH-2", "Mekelle")
+    other = make_doctor("MOH-3", "Bishoftu", specialty="Cardiology")
+    engine, _, _ = make_engine([], [far, near, other])
+    found = engine.doctors_near("pediatrics", "Addis Ababa")
+    assert [doctor.license_number for _, doctor in found] == ["MOH-1", "MOH-2"]
+    assert found[0][0] < found[1][0]
+    assert engine.specialties() == {"Cardiology": 1, "Pediatrics": 2}
+    with pytest.raises(ValueError):
+        engine.doctors_near("pediatrics", "Nowhere")
+
+
+def test_next_request_id_skips_ids_in_use():
+    engine, _, _ = make_engine([make_request("REQ-00002")], [])
+    assert engine.next_request_id() == "REQ-00003"
+    engine2, _, _ = make_engine([make_request("X")], [])
+    engine2.submit_request(make_request("REQ-00002"))
+    assert engine2.next_request_id() == "REQ-00003"

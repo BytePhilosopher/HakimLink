@@ -1,30 +1,41 @@
-"""Admin accounts for the CLI.
+"""User accounts: sign-up, login, roles and password changes.
 
-Usernames are keys in the project's own HashTable, so a login lookup is
-O(1) on average. Passwords are never stored: each account keeps a random
-salt and a PBKDF2-SHA256 hash of the password, and a login recomputes the
+Accounts are kept in the project's own HashTable, keyed by username, so a
+login lookup is O(1) on average. Passwords are never stored: each account
+keeps a random salt and a PBKDF2-SHA256 hash, and a login recomputes the
 hash and compares the two in constant time.
 
-Accounts live in data/admins.json. To add an admin or change a password:
+Roles: patient, clinic and health_center accounts are created by sign-up
+in the CLI; admin accounts only from the command line:
 
-    python -m hakimlink.auth USERNAME
+    python -m hakimlink.auth create-admin USERNAME
+
+Accounts are saved to data/users.json.
 """
 
+import datetime
 import getpass
 import hashlib
 import hmac
 import json
 import os
-import re
 import secrets
 import sys
+from dataclasses import asdict, dataclass
 
 from hakimlink.structures.hash_table import HashTable
+from hakimlink.validation import check_password, parse_username
 
-DEFAULT_ADMINS_PATH = "data/admins.json"
+DEFAULT_USERS_PATH = "data/users.json"
 ITERATIONS = 100_000
-USERNAME_PATTERN = re.compile(r"^[A-Za-z][A-Za-z0-9_]{2,29}$")
-MIN_PASSWORD_LENGTH = 6
+
+ROLE_LABELS = {
+    "patient": "Patient",
+    "clinic": "Clinic",
+    "health_center": "Health Center",
+    "admin": "Admin",
+}
+SIGNUP_ROLES = ("patient", "clinic", "health_center")
 
 
 def hash_password(password, salt_hex=None):
@@ -37,101 +48,152 @@ def hash_password(password, salt_hex=None):
     return salt_hex, digest.hex()
 
 
-def validate_username(username):
-    """Return the username, or raise ValueError if it breaks the naming rule."""
-    if not USERNAME_PATTERN.match(username or ""):
-        raise ValueError(
-            "username must be 3-30 characters: a letter first, then letters, digits or _."
-        )
-    return username
+@dataclass
+class Account:
+    username: str
+    role: str
+    name: str
+    town: str = ""
+    phone: str = ""
+    salt: str = ""
+    password_hash: str = ""
+    created: str = ""
+
+    @property
+    def role_label(self):
+        return ROLE_LABELS[self.role]
+
+    @property
+    def is_admin(self):
+        return self.role == "admin"
 
 
-def validate_password(password):
-    """Return the password, or raise ValueError if it is too short."""
-    if len(password or "") < MIN_PASSWORD_LENGTH:
-        raise ValueError(f"password must be at least {MIN_PASSWORD_LENGTH} characters.")
-    return password
+class AccountStore:
+    """Accounts keyed by username in a HashTable; saved to ``path`` if given."""
 
-
-def make_record(username, password):
-    """Build the JSON record stored for one admin account."""
-    validate_username(username)
-    validate_password(password)
-    salt_hex, hash_hex = hash_password(password)
-    return {"username": username, "salt": salt_hex, "password_hash": hash_hex}
-
-
-class AdminStore:
-    """Admin accounts keyed by username in a HashTable."""
-
-    def __init__(self, records=()):
+    def __init__(self, accounts=(), path=None):
+        self.path = path
         self._table = HashTable()
-        for record in records:
-            if not isinstance(record, dict):
-                raise ValueError("each admin record must be an object")
-            username = record.get("username")
-            validate_username(username)
-            for field in ("salt", "password_hash"):
-                if not isinstance(record.get(field), str) or not record[field]:
-                    raise ValueError(f"admin {username!r}: missing {field!r}")
-            if not self._table.register(username, record):
-                raise ValueError(f"duplicate admin username {username!r}")
+        for record in accounts:
+            account = record if isinstance(record, Account) else self._from_record(record)
+            if not self._table.register(account.username, account):
+                raise ValueError(f"duplicate username {account.username!r}")
+
+    @staticmethod
+    def _from_record(record):
+        if not isinstance(record, dict):
+            raise ValueError("each account record must be an object")
+        username = parse_username(str(record.get("username", "")))
+        if record.get("role") not in ROLE_LABELS:
+            raise ValueError(f"account {username!r}: unknown role {record.get('role')!r}")
+        for field in ("name", "salt", "password_hash"):
+            if not isinstance(record.get(field), str) or not record[field]:
+                raise ValueError(f"account {username!r}: missing {field!r}")
+        known = Account.__dataclass_fields__
+        return Account(**{k: v for k, v in record.items() if k in known})
 
     @classmethod
-    def from_file(cls, path=DEFAULT_ADMINS_PATH):
-        """Load accounts from JSON. A missing file means no admin accounts."""
+    def from_file(cls, path=DEFAULT_USERS_PATH):
+        """Load accounts from JSON. A missing file means no accounts yet."""
         if not os.path.exists(path):
-            return cls()
+            return cls(path=path)
         with open(path, "r", encoding="utf-8") as f:
             data = json.load(f)
         if not isinstance(data, list):
-            raise ValueError(f"{path} must contain a list of admin records")
-        return cls(data)
+            raise ValueError(f"{path} must contain a list of accounts")
+        return cls(data, path=path)
+
+    def save(self):
+        if self.path is None:
+            return
+        records = [asdict(account) for account in self.accounts()]
+        tmp_path = f"{self.path}.tmp"
+        with open(tmp_path, "w", encoding="utf-8") as f:
+            json.dump(records, f, indent=2)
+            f.write("\n")
+        os.replace(tmp_path, self.path)   # never leave a half-written file
 
     def __len__(self):
         return len(self._table)
 
-    def verify(self, username, password):
-        """True only if the username exists and the password matches."""
-        record = self._table.get(username)
-        if record is None:
+    def accounts(self):
+        """Every account, sorted by role then username."""
+        found = [account for _, account in self._table.items()]
+        found.sort(key=lambda a: (list(ROLE_LABELS).index(a.role), a.username))
+        return found
+
+    def get(self, username):
+        return self._table.get(username)
+
+    def exists(self, username):
+        return self._table.contains(username)
+
+    def create(self, username, password, role, name, town="", phone=""):
+        """Validate and add a new account, save, and return it."""
+        username = parse_username(username)
+        if role not in ROLE_LABELS:
+            raise ValueError(f"unknown role {role!r}")
+        if self.exists(username):
+            raise ValueError(f"the username {username!r} is already taken.")
+        check_password(password, username)
+        salt, digest = hash_password(password)
+        account = Account(
+            username=username, role=role, name=name, town=town, phone=phone,
+            salt=salt, password_hash=digest,
+            created=datetime.date.today().isoformat(),
+        )
+        self._table.register(username, account)
+        self.save()
+        return account
+
+    def authenticate(self, username, password):
+        """The account if the username and password match, else None."""
+        account = self._table.get((username or "").strip().lower())
+        if account is None:
             # Hash anyway, so an unknown username takes as long as a wrong password.
             hash_password(password or "")
-            return False
-        _, candidate = hash_password(password or "", record["salt"])
-        return hmac.compare_digest(candidate, record["password_hash"])
+            return None
+        _, candidate = hash_password(password or "", account.salt)
+        if hmac.compare_digest(candidate, account.password_hash):
+            return account
+        return None
 
-
-def save_admin(username, password, path=DEFAULT_ADMINS_PATH):
-    """Add an admin, or replace the password of an existing one."""
-    record = make_record(username, password)
-    records = []
-    if os.path.exists(path):
-        with open(path, "r", encoding="utf-8") as f:
-            records = json.load(f)
-    records = [r for r in records if r.get("username") != username]
-    records.append(record)
-    with open(path, "w", encoding="utf-8") as f:
-        json.dump(records, f, indent=2)
-        f.write("\n")
+    def change_password(self, username, current_password, new_password):
+        account = self.authenticate(username, current_password)
+        if account is None:
+            raise ValueError("the current password is wrong.")
+        if new_password == current_password:
+            raise ValueError("the new password must be different from the current one.")
+        check_password(new_password, account.username)
+        account.salt, account.password_hash = hash_password(new_password)
+        self.save()
 
 
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
-    if len(argv) != 1:
-        print("Usage: python -m hakimlink.auth USERNAME")
+    if len(argv) != 2 or argv[0] != "create-admin":
+        print("Usage: python -m hakimlink.auth create-admin USERNAME")
         return 2
+    store = AccountStore.from_file(DEFAULT_USERS_PATH)
     try:
-        username = validate_username(argv[0])
-        password = validate_password(getpass.getpass("New password: "))
+        username = parse_username(argv[1])
+        password = getpass.getpass("New admin password: ")
+        if getpass.getpass("Repeat password: ") != password:
+            raise ValueError("the passwords do not match.")
+        if store.exists(username):
+            account = store.get(username)
+            if not account.is_admin:
+                raise ValueError(f"{username!r} is a {account.role_label} account, not an admin.")
+            check_password(password, username)
+            account.salt, account.password_hash = hash_password(password)
+            store.save()
+            print(f"Password changed for admin {username!r}.")
+        else:
+            store.create(username, password, "admin", name="Administrator")
+            print(f"Created admin {username!r} in {DEFAULT_USERS_PATH}.")
     except ValueError as exc:
         print(f"Error: {exc}")
         return 1
-    if getpass.getpass("Repeat password: ") != password:
-        print("Error: the passwords do not match.")
-        return 1
-    save_admin(username, password)
-    print(f"Saved admin {username!r} in {DEFAULT_ADMINS_PATH}.")
     return 0
 
 

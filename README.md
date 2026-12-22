@@ -20,7 +20,7 @@ It is the course project for **CoSc 2092 Data Structures and Algorithms**, Secti
 | Naive baselines, sample-data generator, shared test fixtures | — | Done |
 | Benchmarks and complexity report | — | Done ([results](benchmarks/results.md), [report](doc/phase3_report.md)) |
 
-257 tests pass (`pytest`), including end-to-end matching runs on the sample data and on 1,000 generated doctors. Test results and the performance analysis are in [doc/phase3_report.md](doc/phase3_report.md).
+321 tests pass (`pytest`), including end-to-end matching runs on the sample data and on 1,000 generated doctors. Test results and the performance analysis are in [doc/phase3_report.md](doc/phase3_report.md).
 
 ## Getting started
 
@@ -39,14 +39,27 @@ python -m benchmarks.benchmark --quick                 # fast smoke run of every
 
 Run commands from the project root. The menu also opens with `python -m hakimlink.cli` or `python hakimlink/cli.py`. Press `0`, Ctrl+C or Ctrl+D to exit.
 
-The menu loads `data/doctors.json`, `data/towns.json` and `data/requests.json` at startup and opens on a login screen:
+The app loads `data/doctors.json`, `data/towns.json` and `data/requests.json` at startup and opens on a start screen: **Log in**, **Create an account** or **Exit**.
 
-- **User** (no password): 1) Search doctors by license number or by name/specialty prefix, 2) Submit a request, 3) View a doctor's schedule and next free slot, 4) Rate a doctor.
-- **Admin** (username and password, 3 attempts): 1) Register doctor, 2) Remove doctor, 3) Update doctor, 4) Search doctors, 5) Process next request, 6) View a doctor's schedule, 7) Cancel a booking, 8) Reports (pending queue, a doctor's schedule, recent activity).
+**Accounts.** Sign-up creates a **Patient**, **Clinic** or **Health Center** account with a username, name, home town, Ethiopian mobile number and password. The account type is used as the requester of every request, so it is never asked again. Accounts are saved in `data/users.json` as salted PBKDF2 password hashes, never as plain text. Admin accounts cannot be created by sign-up: the default admin is `admin` / `hakimlink2026`, and `python -m hakimlink.auth create-admin USERNAME` adds an admin or changes an admin's password.
 
-The default admin account is `admin` / `hakimlink2026`. Change its password, or add another admin, with `python -m hakimlink.auth USERNAME`. Accounts are stored in `data/admins.json` as salted PBKDF2 hashes, never as plain text.
+**User menu:** 1) Find a doctor (browse a specialty nearest-first by road from your town, search by name, or look up a license), 2) Request a doctor (a summary with the number of doctors, the nearest distance and the fee range is shown before you confirm), 3) My requests (waiting with queue position, booked with doctor, distance and fee, not matched with a suggested time, withdrawn or cancelled), 4) Cancel a request, 5) Rate a doctor (once per booking of yours), 6) My account (change password, town or phone).
 
-Every prompt checks its input: a bad answer prints the reason and asks again, and typing `cancel` returns to the menu. Times are typed as `14`, `14.5` or `14:30`. New license numbers must look like `MOH-2019-04517`. Towns must be in the road network, and a request's specialty must be offered by at least one registered doctor.
+**Admin menu:** 1) Register a doctor, 2) Remove a doctor, 3) Update a doctor, 4) Find a doctor, 5) Process the next request, 6) Request queue, 7) Doctor profile and schedule, 8) Cancel a booking, 9) Activity log, 10) User accounts.
+
+**Input.** Answers are lowercased and trimmed before they are checked, so case never matters, except in passwords, which are case-sensitive. A bad answer says what is wrong and asks again; `cancel` at any question returns to the menu. Lists accept a number, a name, or the first letters of a name (`hawa` for Hawassa). Rules:
+
+| Input | Rule |
+|---|---|
+| Username | 3-20 characters, starts with a letter, then letters, digits or `_`; reserved names such as `admin` are refused |
+| Password | 8-64 characters, a letter and a digit, no spaces, not containing the username, not a common password; typed twice |
+| Phone | Ethiopian mobile: `0911223344`, `0711223344` or `+251911223344` |
+| Time | `9`, `9:30`, `14:00`, `2pm`, `2:30pm`; 15-minute steps; a request lasts 30 minutes to 12 hours |
+| License | `MOH-2019-04517` (year 1950 to this year) |
+| Hourly rate | whole ETB from 100 to 10,000 |
+| Stars | whole number 1-5 |
+
+Accounts are saved between runs. Requests and bookings live in memory and start again from `data/requests.json` each run.
 
 ## Project structure
 
@@ -63,9 +76,10 @@ hakimlink/
   models.py            Doctor and Request records
   matching.py          Matching engine
   naive.py             Naive list-based baselines for benchmarks and cross-checks
-  auth.py              Admin accounts: HashTable of usernames, salted password hashes
-  cli.py               Login screen, user and admin menus, input validation
-data/                  Sample towns (15), doctors (100), requests (50), admins.json; generate.py makes more
+  auth.py              Accounts and roles: HashTable of usernames, salted password hashes
+  validation.py        Input parsers (times, phone, license, names, passwords, list choices)
+  cli.py               Start screen, sign-up/login, user and admin menus
+data/                  Sample towns (15), doctors (100), requests (50), users.json (accounts); generate.py makes more
 tests/                 Unit tests, one file per component; shared fixtures in conftest.py
 benchmarks/            benchmark.py runs every experiment; bench_<component>.py per owner;
                        results.md and plots/ hold the latest results
@@ -91,7 +105,7 @@ Times are numbers in hours (`14.5` = 14:30).
 ```python
 from hakimlink.structures.hash_table import HashTable
 table = HashTable()
-table.put(key, value); table.get(key); table.remove(key); table.contains(key)
+table.put(key, value); table.get(key); table.remove(key); table.contains(key); table.items()
 table.register(key, value)          # False if the key already exists
 
 from hakimlink.structures import graph
@@ -134,6 +148,11 @@ engine.search_doctors("pedi")             # name, first name, surname or special
 engine.update_doctor(license, rate=700)   # name, specialty, town, rate, languages, verified
 engine.remove_doctor(license)             # deletes from table and tries; bookings logged as cancelled
 engine.submit_request(request); engine.pending_requests(); engine.next_request_id()
+engine.request_info(id); engine.requests_for(username); engine.queue_position(id)
+engine.withdraw_request(id, owner)        # waiting: lazy deletion from the heap; booked: frees the slot
+engine.rate_request(id, stars, owner)     # once per booked request
+engine.doctors_near(specialty, town)      # [(km, doctor)], nearest first
+engine.specialties(); engine.all_doctors()
 result = engine.process_next_request()    # MatchResult, or None if the queue is empty
 engine.doctor_schedule(license); engine.next_free_slot(license, after, duration)
 engine.cancel_booking(license, start, end)

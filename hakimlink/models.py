@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import List
+from typing import List, Optional
 
 from hakimlink.structures.interval_tree import IntervalTree
 
@@ -71,6 +71,7 @@ class Request:
     start: float
     end: float
     arrival_time: float = 0
+    owner: Optional[str] = None      # username of the account that submitted it
 
     def __post_init__(self) -> None:
         if isinstance(self.urgency, bool) or self.urgency not in (0, 1, 2):

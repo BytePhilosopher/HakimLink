@@ -1,0 +1,12 @@
+[
+  {
+    "username": "admin",
+    "role": "admin",
+    "name": "Administrator",
+    "town": "",
+    "phone": "",
+    "salt": "951204c83146f2c59ba3fab17b23b04c",
+    "password_hash": "f9dc599386d4a78820ade4516bd7e13f1df4f4e3be73d65ae114e78a63210650",
+    "created": "2026-12-22"
+  }
+]

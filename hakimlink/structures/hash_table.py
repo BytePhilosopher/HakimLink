@@ -89,6 +89,14 @@ class HashTable:
             node = node.next
         return False
 
+    def items(self):
+        """Yield every (key, value) pair, in bucket order: O(capacity + n)."""
+        for head in self._buckets:
+            node = head
+            while node is not None:
+                yield node.key, node.value
+                node = node.next
+
     def _rehash(self):
         """Double the capacity and re-insert every entry."""
         old_buckets = self._buckets
