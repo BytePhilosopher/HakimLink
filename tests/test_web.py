@@ -594,3 +594,14 @@ def test_reset_sends_new_doctors_back_to_review(admin, app):
     admin.post("/admin/doctor-signups/drmeron/approve", {"license_checked": True})
     admin.post("/admin/reset")
     assert admin.get("/admin/doctor-signups")[1]["counts"]["pending"] == 1
+
+
+def test_doctors_see_only_their_own_profile_not_the_doctor_list(admin, user, app):
+    doctor = doctor_signup(app)
+    assert doctor.get("/doctors?specialty=Cardiology&town=Adama")[0] == 403
+    admin.post("/admin/doctor-signups/drmeron/approve", {"license_checked": True})
+    status, body = doctor.get("/doctors/moh-2020-12345")
+    assert status == 200 and body["doctor"]["name"] == "Dr. Meron Alemu"
+    other = engine_of(app).all_doctors()[0].license_number
+    assert doctor.get(f"/doctors/{other}")[0] == 403
+    assert user.get("/doctors?specialty=Cardiology&town=Adama")[0] == 200   # patients still can

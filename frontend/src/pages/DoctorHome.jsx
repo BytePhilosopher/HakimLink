@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import DoctorDetails from "../components/DoctorDetails.jsx";
 import { Badge, Button, Card, Empty, FormAlert, Loading, LoadError, PageHeader, Stat, StatusBadge } from "../components/ui.jsx";
 import { post, put } from "../lib/api.js";
@@ -136,7 +136,17 @@ function VisitCard({ visit: v, onChanged }) {
 
 export default function DoctorHome() {
   const { data, error, loading, reload } = useApi("/doctor/me", { refreshEvery: 15000 });
+  const { user, setUser } = useApp();
   useReloadOnNotification(reload);
+
+  // Approval can happen while the doctor is logged in: keep the menu ("My profile") in step.
+  const status = data?.application.status;
+  const license = data?.application.license;
+  useEffect(() => {
+    if (status && (status !== user.doctor_status || license !== user.license)) {
+      setUser((u) => ({ ...u, doctor_status: status, license }));
+    }
+  }, [status, license, user.doctor_status, user.license, setUser]);
 
   if (loading && !data) return <Loading />;
   if (error) return <LoadError error={error} />;

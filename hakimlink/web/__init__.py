@@ -701,6 +701,8 @@ def create_app(engine=None, accounts=None, state_path=storage.DEFAULT_STATE_PATH
     @app.get("/api/doctors")
     @login_required()
     def list_doctors():
+        if g.account.is_doctor:
+            raise ApiError(403, "The doctor list is for patients, clinics and health centers.")
         engine = g.engine
         args = request.args
         errors = FormErrors()
@@ -726,8 +728,10 @@ def create_app(engine=None, accounts=None, state_path=storage.DEFAULT_STATE_PATH
     @app.get("/api/doctors/<license_number>")
     @login_required()
     def get_doctor(license_number):
+        if g.account.is_doctor and license_number.upper() != g.account.license:
+            raise ApiError(403, "Doctors can only see their own profile.")
         doctor = find_doctor_or_404(license_number)
-        from_town = None if g.account.is_admin else g.account.town
+        from_town = None if g.account.is_admin or g.account.is_doctor else g.account.town
         distance = distances_from(from_town).get(doctor.town)
         bookings = g.engine.doctor_schedule(doctor.license_number)
         return {

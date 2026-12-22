@@ -60,7 +60,7 @@ export default function DoctorProfile() {
 
   return (
     <>
-      <button onClick={() => navigate(-1)} className="mb-4 text-sm font-semibold text-brand-700 hover:underline">← Back</button>
+      {!user.is_doctor && <button onClick={() => navigate(-1)} className="mb-4 text-sm font-semibold text-brand-700 hover:underline">← Back</button>}
       <div className="grid gap-6 lg:grid-cols-2">
         <Card>
           <div className="mb-5 flex items-center gap-4">
@@ -81,7 +81,11 @@ export default function DoctorProfile() {
             ))}
           </dl>
           <div className="mt-6 flex flex-wrap gap-2">
-            {user.is_admin ? (
+            {user.is_doctor ? (
+              <p className="rounded-lg bg-brand-50 px-3 py-2 text-sm text-brand-800">
+                This is how patients see your profile. To change your details, ask a HakimLink admin.
+              </p>
+            ) : user.is_admin ? (
               <>
                 <ButtonLink variant="secondary" to={`/admin/doctors/${doctor.license}/edit`}>Edit</ButtonLink>
                 <Button variant="danger" busy={busy === "remove"} onClick={remove}>Remove doctor</Button>

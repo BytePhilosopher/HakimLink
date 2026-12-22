@@ -1,6 +1,6 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { BrowserRouter, Navigate, Route, Routes, useLocation, useParams } from "react-router-dom";
 import "./index.css";
 
 import Layout from "./components/Layout.jsx";
@@ -38,6 +38,14 @@ function Guard({ role, children }) {
   return children;
 }
 
+/** Doctors don't browse the doctor list; they may only open their own profile. */
+function NotForDoctors({ ownProfile = false, children }) {
+  const { user } = useApp();
+  const { license } = useParams();
+  if (user?.is_doctor && !(ownProfile && license?.toUpperCase() === user.license)) return <Navigate to="/doctor" replace />;
+  return children;
+}
+
 function PublicOnly({ children }) {
   const { user } = useApp();
   if (user === undefined) return <Loading />;
@@ -55,8 +63,8 @@ function App() {
       <Route path="/signup/doctor" element={<PublicOnly><DoctorSignup /></PublicOnly>} />
       <Route element={<Guard><Layout /></Guard>}>
         <Route index element={<Guard role="user"><Home /></Guard>} />
-        <Route path="doctors" element={<FindDoctors />} />
-        <Route path="doctors/:license" element={<DoctorProfile />} />
+        <Route path="doctors" element={<NotForDoctors><FindDoctors /></NotForDoctors>} />
+        <Route path="doctors/:license" element={<NotForDoctors ownProfile><DoctorProfile /></NotForDoctors>} />
         <Route path="requests" element={<Guard role="user"><MyRequests /></Guard>} />
         <Route path="requests/new" element={<Guard role="user"><NewRequest /></Guard>} />
         <Route path="account" element={<Account />} />

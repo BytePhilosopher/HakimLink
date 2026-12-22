@@ -10,9 +10,11 @@ const USER_NAV = [
   { to: "/requests", label: "My requests", end: true },
   { to: "/doctors", label: "Doctors" },
 ];
-const DOCTOR_NAV = [
+/** Doctors only see their own work; "My profile" appears once the license is verified. */
+const doctorNav = (user) => [
   { to: "/doctor", label: "My visits", end: true },
-  { to: "/doctors", label: "Doctors" },
+  ...(user.doctor_status === "approved" && user.license ? [{ to: `/doctors/${user.license}`, label: "My profile" }] : []),
+  { to: "/account", label: "My account" },
 ];
 const ADMIN_NAV = [
   { to: "/admin", label: "Dashboard", end: true },
@@ -37,7 +39,7 @@ export default function Layout() {
   const notify = useToast();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
-  const nav = user?.is_admin ? ADMIN_NAV : user?.is_doctor ? DOCTOR_NAV : USER_NAV;
+  const nav = user?.is_admin ? ADMIN_NAV : user?.is_doctor ? doctorNav(user) : USER_NAV;
 
   const onLogout = async () => {
     await logout();
@@ -80,7 +82,7 @@ export default function Layout() {
             {nav.map((item) => (
               <NavLink key={item.to} to={item.to} end={item.end} className={linkClass}>{item.label}</NavLink>
             ))}
-            <NavLink to="/account" className={linkClass}>My account</NavLink>
+            {!user.is_doctor && <NavLink to="/account" className={linkClass}>My account</NavLink>}
             <button onClick={onLogout} className="rounded-lg px-3 py-2 text-left text-sm font-medium text-slate-600 hover:bg-slate-100">Log out</button>
           </nav>
         )}

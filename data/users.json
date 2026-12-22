@@ -7,7 +7,32 @@
     "phone": "+251925623317",
     "salt": "d5ef7c4d8d62d104a3c4d259cfce2eb0",
     "password_hash": "4bf099b0b5594f5c9cb2d71858244b855f9b6f455b208466c06b67d6e4159362",
-    "created": "2026-12-22"
+    "created": "2026-12-22",
+    "license": "",
+    "application": null
+  },
+  {
+    "username": "yost",
+    "role": "doctor",
+    "name": "Dr. Yostina Abera",
+    "town": "Debre Birhan",
+    "phone": "+251925623317",
+    "salt": "9e37d9ed46f1fb0e76e7f797ec7f229e",
+    "password_hash": "81ecbfc4a7cde716b387e60db148ac2f9f73c864a4d2da5993ae85b89942471b",
+    "created": "2026-12-22",
+    "license": "MOH-2026-01234",
+    "application": {
+      "specialty": "Surgery",
+      "languages": [
+        "Amharic"
+      ],
+      "rate": 1000,
+      "status": "approved",
+      "note": "",
+      "submitted": "2026-12-22T23:49:22",
+      "reviewed": "2026-12-22T23:49:41",
+      "reviewed_by": "admin"
+    }
   },
   {
     "username": "admin",
@@ -17,6 +42,8 @@
     "phone": "",
     "salt": "951204c83146f2c59ba3fab17b23b04c",
     "password_hash": "f9dc599386d4a78820ade4516bd7e13f1df4f4e3be73d65ae114e78a63210650",
-    "created": "2026-12-22"
+    "created": "2026-12-22",
+    "license": "",
+    "application": null
   }
 ]
