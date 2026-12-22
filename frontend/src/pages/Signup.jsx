@@ -38,7 +38,7 @@ export default function Signup() {
   const isPatient = form.role === "patient";
 
   return (
-    <AuthShell wide title="Create an account" subtitle="Your account type is used on every request you make, so you choose it once.">
+    <AuthShell wide title="Create an account">
       <form onSubmit={submit} className="space-y-5" noValidate>
         <FormAlert error={error} />
         <Field label="I am a…" error={errors.role}>
@@ -51,7 +51,7 @@ export default function Signup() {
           <TextInput label={isPatient ? "Full name" : "Clinic or health-center name"} name="name" value={form.name}
             onChange={set("name")} error={errors.name} placeholder={isPatient ? "e.g. Abebe Kebede" : "e.g. Hawassa Health Center"} />
           <SelectInput label="Home town" name="town" value={form.town} onChange={set("town")} error={errors.town}
-            options={meta.towns} placeholder="Choose your town" hint="Doctors are listed by road distance from here." />
+            options={meta.towns} placeholder="Choose your town" />
           <TextInput label="Mobile number" name="phone" type="tel" value={form.phone} onChange={set("phone")}
             error={errors.phone} placeholder="0911 22 33 44" hint={`${meta.rules.phone}.`} />
           <TextInput label="Password" name="password" type="password" autoComplete="new-password" value={form.password}

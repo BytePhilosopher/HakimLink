@@ -7,8 +7,7 @@ export default function Activity() {
   if (error) return <LoadError error={error} />;
   return (
     <>
-      <PageHeader title="Activity log"
-        subtitle="Newest first. A bounded doubly linked list keeps the latest 100 events: adding at the head and dropping the oldest are both O(1)." />
+      <PageHeader title="Activity log" />
       <Card>
         {data.events.length ? (
           <ul className="divide-y divide-slate-100">

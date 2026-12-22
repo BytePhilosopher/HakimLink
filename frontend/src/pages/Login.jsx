@@ -47,7 +47,7 @@ export default function Login() {
   };
 
   return (
-    <AuthShell title="Log in" subtitle="Find a licensed doctor near you, by road distance.">
+    <AuthShell title="Log in">
       <form onSubmit={submit} className="space-y-4" noValidate>
         <FormAlert error={error} />
         <TextInput label="Username" name="username" autoComplete="username" autoFocus

@@ -13,7 +13,6 @@ import Home from "./pages/Home.jsx";
 import Login from "./pages/Login.jsx";
 import MyRequests from "./pages/MyRequests.jsx";
 import NewRequest from "./pages/NewRequest.jsx";
-import Help from "./pages/Help.jsx";
 import NotFound from "./pages/NotFound.jsx";
 import Signup from "./pages/Signup.jsx";
 import Activity from "./pages/admin/Activity.jsx";
@@ -55,7 +54,6 @@ function App() {
         <Route path="requests" element={<Guard role="user"><MyRequests /></Guard>} />
         <Route path="requests/new" element={<Guard role="user"><NewRequest /></Guard>} />
         <Route path="account" element={<Account />} />
-        <Route path="help" element={<Help />} />
         <Route path="admin" element={<Guard role="admin"><Dashboard /></Guard>} />
         <Route path="admin/requests" element={<Guard role="admin"><Requests /></Guard>} />
         <Route path="admin/doctors" element={<Guard role="admin"><Doctors /></Guard>} />

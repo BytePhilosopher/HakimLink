@@ -14,8 +14,7 @@ export default function Requests() {
 
   return (
     <>
-      <PageHeader title="All requests"
-        subtitle="Every request people have sent, newest first. Use the buttons to show only one kind." />
+      <PageHeader title="All requests" />
       <div className="mb-4 flex flex-wrap gap-2">
         {filters.map(([value, label]) => (
           <Link key={value} to={value ? `?status=${encodeURIComponent(value)}` : "?"}

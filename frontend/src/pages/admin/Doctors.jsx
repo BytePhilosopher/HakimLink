@@ -11,7 +11,7 @@ export default function Doctors() {
 
   return (
     <>
-      <PageHeader title="Doctors" subtitle="Search uses the name and specialty tries; profiles come from the hash table."
+      <PageHeader title="Doctors"
         actions={<ButtonLink to="/admin/doctors/new">Register a doctor</ButtonLink>} />
       <Card className="mb-6">
         <form className="flex flex-wrap gap-2" noValidate

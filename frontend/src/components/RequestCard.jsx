@@ -79,8 +79,7 @@ export default function RequestCard({ request: r, onChanged, highlight = false }
 
       {r.status === "waiting" && (
         <Message tone="amber">
-          <strong>We are finding a doctor for you.</strong> You are <strong>number {r.queue_position}</strong> in line.
-          {r.urgency_label !== "Emergency" && " Emergencies are handled first, so your place can move."} This page updates by itself.
+          You are <strong>number {r.queue_position}</strong> in line.
         </Message>
       )}
 
@@ -93,13 +92,13 @@ export default function RequestCard({ request: r, onChanged, highlight = false }
             will come from {r.doctor.town}
             {r.distance_km ? ` (${km(r.distance_km)} away)` : " (same town)"}, {clockRange(r.time)}.
           </p>
-          <p className="mt-1">Cost: <strong>{birr(r.fee_etb)}</strong>, paid to the doctor.</p>
+          <p className="mt-1">Cost: <strong>{birr(r.fee_etb)}</strong></p>
           <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-emerald-200 pt-3">
             {r.rating_given ? (
-              <span>You gave this doctor <span className="text-amber-500">{"★".repeat(r.rating_given)}</span><span className="text-slate-300">{"★".repeat(5 - r.rating_given)}</span>. Thank you!</span>
+              <span>Your rating: <span className="text-amber-500">{"★".repeat(r.rating_given)}</span><span className="text-slate-300">{"★".repeat(5 - r.rating_given)}</span></span>
             ) : (
               <>
-                <span>After the visit, how was the doctor?</span>
+                <span>Rate the doctor:</span>
                 <StarPicker busy={busy === "rate"} onPick={(stars) => act("rate", `/requests/${r.id}/rate`, { stars: String(stars) })} />
               </>
             )}
@@ -109,16 +108,16 @@ export default function RequestCard({ request: r, onChanged, highlight = false }
 
       {r.status === "not matched" && (
         <Message tone="red">
-          <p><strong>Sorry, no doctor could take this request.</strong> {r.reason}</p>
-          {r.suggestion && <p className="mt-1">{r.suggestion.doctor} is free from {clock(r.suggestion.from)}. Try a later time.</p>}
+          <p><strong>No doctor found.</strong> {r.reason}</p>
+          {r.suggestion && <p className="mt-1">{r.suggestion.doctor} is free from {clock(r.suggestion.from)}.</p>}
           <div className="mt-3">
             <ButtonLink size="sm" to={`/requests/new?specialty=${encodeURIComponent(r.specialty)}`}>Try again</ButtonLink>
           </div>
         </Message>
       )}
 
-      {r.status === "withdrawn" && <Message tone="grey">You cancelled this request before a doctor was booked.</Message>}
-      {r.status === "cancelled" && <Message tone="grey">This booking was cancelled, so the doctor will not come.</Message>}
+      {r.status === "withdrawn" && <Message tone="grey">You cancelled this request.</Message>}
+      {r.status === "cancelled" && <Message tone="grey">This booking was cancelled.</Message>}
 
       <div className="mt-3 flex items-center justify-between gap-3 text-xs text-slate-400">
         <span>Reference: {r.id}</span>

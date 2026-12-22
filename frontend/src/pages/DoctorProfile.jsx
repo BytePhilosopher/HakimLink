@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 import { Button, ButtonLink, Card, DayTimeline, Loading, LoadError, Rating, VerifiedBadge } from "../components/ui.jsx";
 import { del, post } from "../lib/api.js";
 import { birr, km, useApi, useApp, useToast } from "../lib/app.jsx";
@@ -94,8 +94,7 @@ export default function DoctorProfile() {
           </div>
         </Card>
 
-        <Card title="When is this doctor busy today?">
-          <p className="-mt-2 mb-4 text-sm text-slate-500">Green blocks are times already booked. The doctor cannot be booked twice at the same time.</p>
+        <Card title="Busy today">
           <DayTimeline bookings={bookings} />
           {bookings.length ? (
             <ul className="divide-y divide-slate-100 text-sm">
@@ -109,10 +108,9 @@ export default function DoctorProfile() {
               ))}
             </ul>
           ) : (
-            <p className="text-sm text-slate-500">Free all day: no bookings yet.</p>
+            <p className="text-sm text-slate-500">Free all day.</p>
           )}
           <p className="mt-4 text-sm">First free hour from 8:00 am: <strong>{nextFree && nextFree < "23:01" ? clock(nextFree) : "none left today"}</strong></p>
-          {!user.is_admin && <p className="mt-2 text-xs text-slate-500"><Link to="/requests" className="text-brand-700 hover:underline">See your requests</Link></p>}
         </Card>
       </div>
     </>

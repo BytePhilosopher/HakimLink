@@ -49,8 +49,7 @@ export default function FindDoctors() {
 
   return (
     <>
-      <PageHeader title="Find a doctor"
-        subtitle="Choose the kind of doctor to see who is closest to you, or search for a doctor by name." />
+      <PageHeader title="Find a doctor" />
 
       <Card className="mb-6">
         <form onSubmit={search} className="grid gap-4 md:grid-cols-[2fr_1fr_auto] md:items-end" noValidate>
@@ -86,7 +85,7 @@ export default function FindDoctors() {
         </Card>
       ) : (
         <>
-          <h2 className="mb-3 text-base font-semibold text-slate-900">Or choose the kind of doctor</h2>
+          <h2 className="mb-3 text-base font-semibold text-slate-900">Doctors by kind</h2>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {Object.entries(meta.specialties).map(([name, n]) => (
               <Link key={name} to={`/doctors?specialty=${encodeURIComponent(name)}&town=${encodeURIComponent(town)}`}

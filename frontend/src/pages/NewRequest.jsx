@@ -73,7 +73,7 @@ export default function NewRequest() {
     setBusy(true);
     try {
       const data = await post("/requests", payload);
-      notify("Your request has been sent. We will show the doctor here as soon as one is booked.");
+      notify("Request sent.");
       navigate("/requests", { state: { fresh: data.request?.id } });
     } catch (err) {
       fail(err);
@@ -85,15 +85,13 @@ export default function NewRequest() {
   return (
     <div className="mx-auto max-w-3xl">
       <h1 className="text-2xl font-bold text-slate-900">Request a doctor</h1>
-      <p className="mt-1 text-slate-600">Answer three short questions. Nothing is sent until you press <strong>Send request</strong>.</p>
       <Steps steps={STEPS} current={step} onPick={(i) => i < step && setStep(i)} />
 
       <Card>
         <FormAlert error={error && !Object.keys(errors).length ? error : null} />
 
         {step === 0 && (
-          <Field label="What kind of doctor do you need?" error={errors.specialty}
-            hint="Not sure? Choose General Practice: they treat most common problems.">
+          <Field label="What kind of doctor do you need?" error={errors.specialty}>
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {Object.entries(meta.specialties).map(([name, n]) => (
                 <BigChoice key={name} selected={form.specialty === name} onClick={() => update({ specialty: name })}
@@ -104,8 +102,7 @@ export default function NewRequest() {
         )}
 
         {step === 1 && (
-          <Field label="How urgent is it?" error={errors.urgency}
-            hint="Emergencies are always handled first, then urgent requests, then routine ones.">
+          <Field label="How urgent is it?" error={errors.urgency}>
             <div className="grid gap-3 sm:grid-cols-3">
               {meta.urgency.map((u) => (
                 <BigChoice key={u.level} selected={String(form.urgency) === String(u.level)}
@@ -121,7 +118,7 @@ export default function NewRequest() {
           <div className="space-y-5">
             <SelectInput label="Which town should the doctor come to?" name="town" value={form.town}
               onChange={(e) => update({ town: e.target.value })} error={errors.town} options={meta.towns}
-              hint={form.town === user.town ? "This is your home town. Change it if you need the doctor somewhere else." : undefined} />
+ />
             <div className="grid gap-5 sm:grid-cols-2">
               <SelectInput label="What time should the doctor arrive (today)?" name="start" value={form.start}
                 onChange={(e) => update({ start: e.target.value })} error={errors.start}
@@ -139,32 +136,22 @@ export default function NewRequest() {
 
         {step === 3 && review && (
           <div>
-            <h2 className="text-lg font-semibold text-slate-900">Is this right?</h2>
-            <p className="mt-3 text-lg leading-relaxed text-slate-800">
+            <p className="text-lg leading-relaxed text-slate-800">
               A <strong>{review.specialty}</strong> doctor{specialtyHelp(review.specialty) && ` (${specialtyHelp(review.specialty).toLowerCase()})`},
               in <strong>{review.town}</strong>, today from <strong>{clock(form.start)}</strong> to <strong>{clock(end)}</strong>{" "}
               ({duration(Number(form.hours))}). Marked as <strong>{review.urgency.label.toLowerCase()}</strong>.
             </p>
             {review.doctors ? (
               <div className="mt-5 grid gap-3 sm:grid-cols-2">
-                <Fact label="Doctors who could come" value={`${review.doctors}`} note={`The closest is ${review.nearest_km === 0 ? `in ${review.nearest_town}` : `${km(review.nearest_km)} away, in ${review.nearest_town}`}.`} />
+                <Fact label="Doctors who could come" value={`${review.doctors}`} note={`Closest: ${review.nearest_town}${review.nearest_km ? `, ${km(review.nearest_km)}` : ""}`} />
                 <Fact label="Expected cost" value={review.fee_min === review.fee_max ? birr(review.fee_min) : `${birr(review.fee_min)} – ${birr(review.fee_max)}`}
-                  note="The exact amount depends on which doctor comes." />
+/>
               </div>
             ) : (
               <p className="mt-5 rounded-lg bg-amber-50 px-4 py-3 text-amber-900">
-                ⚠️ We have no checked {review.specialty} doctor who can reach {review.town} by road, so we will probably not find one.
-                You can still send it, or go back and choose another kind of doctor.
+                ⚠️ No {review.specialty} doctor can reach {review.town} right now.
               </p>
             )}
-            <div className="mt-6 rounded-lg bg-brand-50 px-5 py-4 text-slate-700">
-              <h3 className="font-semibold text-brand-800">What happens after you send it</h3>
-              <ol className="mt-2 list-decimal space-y-1 pl-5">
-                <li>Your request joins the waiting list. Emergencies are handled first.</li>
-                <li>HakimLink picks the <strong>closest doctor who is free</strong> at that time and whose license has been checked.</li>
-                <li>You will see the doctor's name and the cost under <strong>My requests</strong>.</li>
-              </ol>
-            </div>
           </div>
         )}
 

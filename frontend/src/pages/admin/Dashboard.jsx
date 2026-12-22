@@ -63,7 +63,6 @@ export default function Dashboard() {
     <>
       <PageHeader
         title="Dashboard"
-        subtitle="People waiting for a doctor are listed below, most urgent first. Match them to give each one the closest free doctor."
         actions={<>
           <Button busy={busy === "process"} disabled={!data.pending_total || busy} onClick={processNext}>Match next request</Button>
           <Button variant="secondary" busy={busy === "all"} disabled={!data.pending_total || busy} onClick={processAll}>Match everyone waiting</Button>
@@ -88,7 +87,7 @@ export default function Dashboard() {
 
       <div className="grid gap-6 lg:grid-cols-5">
         <Card padded={false} className="lg:col-span-3" title="Waiting line"
-          action={<span className="text-xs text-slate-500">Top of the list is matched next</span>}>
+>
           {data.queue.length ? (
             <>
               <Table head={["#", "Needs", "Urgency", "Asked by"]}>
@@ -108,7 +107,7 @@ export default function Dashboard() {
               )}
             </>
           ) : (
-            <Empty>Nobody is waiting. New requests will appear here.</Empty>
+            <Empty>Nobody is waiting.</Empty>
           )}
         </Card>
 
@@ -125,7 +124,7 @@ export default function Dashboard() {
             )}
           </Card>
           <Card title="Start the demo again">
-            <p className="mb-4 text-sm text-slate-500">Puts the sample doctors and requests back, as on the first day. User accounts are kept.</p>
+            <p className="mb-4 text-sm text-slate-500">Back to the sample doctors and requests. Accounts are kept.</p>
             <Button variant="secondary" busy={busy === "reset"} onClick={reset}>Reset demo data</Button>
           </Card>
         </div>

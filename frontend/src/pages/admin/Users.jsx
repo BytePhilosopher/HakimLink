@@ -7,8 +7,7 @@ export default function Users() {
   if (error) return <LoadError error={error} />;
   return (
     <>
-      <PageHeader title="Accounts"
-        subtitle={<>{data.users.length} accounts in <code className="rounded bg-slate-100 px-1">data/users.json</code>. Passwords are stored only as salted hashes.</>} />
+      <PageHeader title="Accounts" />
       <Card padded={false}>
         <Table head={["Username", "Type", "Name", "Town", "Phone", "Since"]}>
           {data.users.map((u) => (

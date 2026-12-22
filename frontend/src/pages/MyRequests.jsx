@@ -16,13 +16,12 @@ export default function MyRequests() {
   return (
     <div className="mx-auto max-w-3xl">
       <PageHeader title="My requests"
-        subtitle="See whether a doctor has been found, who is coming and what it costs."
         actions={<ButtonLink to="/requests/new">+ Request a doctor</ButtonLink>} />
 
       {data.requests.length === 0 ? (
         <Card>
           <Empty>
-            <p className="text-base text-slate-700">You have not asked for a doctor yet.</p>
+            <p className="text-base text-slate-700">No requests yet.</p>
             <ButtonLink to="/requests/new" className="mt-4">Request a doctor</ButtonLink>
           </Empty>
         </Card>
