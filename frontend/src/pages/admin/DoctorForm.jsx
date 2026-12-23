@@ -20,7 +20,7 @@ export default function DoctorForm() {
     get(`/doctors/${encodeURIComponent(license)}`)
       .then(({ doctor }) => setForm({
         license: doctor.license, name: doctor.name.replace(/^Dr\. /, ""), specialty: doctor.specialty,
-        town: doctor.town, rate: String(doctor.rate), languages: doctor.languages, verified: doctor.verified,
+        town: doctor.town, rate: String(doctor.rate), languages: doctor.languages, verified: true,
       }))
       .catch(setLoadError);
   }, [license]);
@@ -77,12 +77,6 @@ export default function DoctorForm() {
                   {lang}
                 </label>
               ))}
-            </div>
-          </Field>
-          <Field label="License verified with the Ministry of Health?" error={errors.verified}>
-            <div className="flex gap-5 text-sm">
-              <label className="flex items-center gap-2"><input type="radio" className="accent-brand-600" checked={form.verified} onChange={() => setForm({ ...form, verified: true })} /> Yes, can be booked</label>
-              <label className="flex items-center gap-2"><input type="radio" className="accent-brand-600" checked={!form.verified} onChange={() => setForm({ ...form, verified: false })} /> Not yet</label>
             </div>
           </Field>
           <div className="flex gap-2">

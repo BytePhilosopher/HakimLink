@@ -9,43 +9,12 @@ export default function Dashboard() {
   const { refreshMeta } = useApp();
   const notify = useToast();
   const [busy, setBusy] = useState(null);
-  const [last, setLast] = useState(null);
-
-  const processNext = async () => {
-    setBusy("process");
-    try {
-      const res = await post("/admin/process");
-      setLast(res);
-      notify(res.message, res.matched === false ? "error" : res.matched ? "success" : "info");
-      reload();
-    } catch (err) {
-      notify(err.message, "error");
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  const processAll = async () => {
-    if (!window.confirm(`Find doctors for all ${data.pending_total} waiting requests now?`)) return;
-    setBusy("all");
-    try {
-      const res = await post("/admin/process-all");
-      setLast(null);
-      notify(res.message, res.not_matched ? "info" : "success");
-      reload();
-    } catch (err) {
-      notify(err.message, "error");
-    } finally {
-      setBusy(null);
-    }
-  };
 
   const reset = async () => {
     if (!window.confirm("Reset all doctors, requests and bookings to the sample data? Accounts are kept.")) return;
     setBusy("reset");
     try {
       notify((await post("/admin/reset")).message);
-      setLast(null);
       await refreshMeta();
       reload();
     } catch (err) {
@@ -64,13 +33,9 @@ export default function Dashboard() {
       <PageHeader
         title="Dashboard"
         subtitle={data.auto_match_every
-          ? `Automatic matching is on: waiting requests are matched every ${data.auto_match_every} s, emergencies at once. The buttons match right now.`
-          : "Automatic matching is off: requests wait until you match them."}
-        actions={<>
-          <Button busy={busy === "process"} disabled={!data.pending_total || busy} onClick={processNext}>Match next request</Button>
-          <Button variant="secondary" busy={busy === "all"} disabled={!data.pending_total || busy} onClick={processAll}>Match everyone waiting</Button>
-          <ButtonLink variant="secondary" to="/admin/doctor-signups">Verify doctor sign-ups</ButtonLink>
-        </>}
+          ? `Waiting requests are matched automatically every ${data.auto_match_every} s, emergencies at once.`
+          : "Automatic matching is off."}
+        actions={<ButtonLink variant="secondary" to="/admin/doctor-signups">Verify doctor sign-ups</ButtonLink>}
       />
 
       {data.doctor_signups > 0 && (
@@ -87,13 +52,6 @@ export default function Dashboard() {
         <Stat label="No doctor found" value={c["not matched"] ?? 0} to="/admin/requests?status=not%20matched" tone="text-red-600" />
         <Stat label="User accounts" value={data.accounts} to="/admin/users" />
       </div>
-
-      {last?.request && (
-        <div className={`mb-6 rounded-xl border px-5 py-4 text-sm ${last.matched ? "border-emerald-200 bg-emerald-50 text-emerald-900" : "border-red-200 bg-red-50 text-red-900"}`}>
-          <div className="font-semibold">{last.matched ? "✓ Matched" : "✗ Could not match"}: {last.request.specialty} in {last.request.town} ({last.request.urgency_label.toLowerCase()}, {last.request.requested_by})</div>
-          <div className="mt-1">{last.message}</div>
-        </div>
-      )}
 
       <div className="grid gap-6 lg:grid-cols-5">
         <Card padded={false} className="lg:col-span-3" title="Waiting line"

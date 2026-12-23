@@ -12,6 +12,30 @@
     "application": null
   },
   {
+    "username": "docsmr",
+    "role": "doctor",
+    "name": "Dr. Simretemedhn",
+    "town": "Addis Ababa",
+    "phone": "+251912035217",
+    "salt": "e6af131586fa6c5920af7f6ee111c96a",
+    "password_hash": "3807d4e0226d27a50b688e5f6ef80b69ffa089cd6054b41d3f2997843e999e6b",
+    "created": "2026-12-23",
+    "license": "MOH-2015-12346",
+    "application": {
+      "specialty": "Gynecology",
+      "languages": [
+        "Amharic",
+        "Afaan Oromo"
+      ],
+      "rate": 350,
+      "status": "approved",
+      "note": "",
+      "submitted": "2026-12-23T11:22:31",
+      "reviewed": "2026-12-23T11:23:16",
+      "reviewed_by": "admin"
+    }
+  },
+  {
     "username": "yost",
     "role": "doctor",
     "name": "Dr. Yostina Abera",
@@ -31,6 +55,30 @@
       "note": "",
       "submitted": "2026-12-22T23:49:22",
       "reviewed": "2026-12-22T23:49:41",
+      "reviewed_by": "admin"
+    }
+  },
+  {
+    "username": "yoyi",
+    "role": "doctor",
+    "name": "Dr. Yostina Abera",
+    "town": "Adama",
+    "phone": "+251925623317",
+    "salt": "052f58adbfb553aa2fea30124c42a196",
+    "password_hash": "d4b74cac0ddc95e80d0aba15b4f992fe9636262b1a12b238324231bf55c1f62d",
+    "created": "2026-12-23",
+    "license": "MOH-2015-12345",
+    "application": {
+      "specialty": "Dermatology",
+      "languages": [
+        "Amharic",
+        "Afaan Oromo"
+      ],
+      "rate": 500,
+      "status": "approved",
+      "note": "",
+      "submitted": "2026-12-23T11:10:07",
+      "reviewed": "2026-12-23T11:11:59",
       "reviewed_by": "admin"
     }
   },

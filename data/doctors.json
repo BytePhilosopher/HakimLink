@@ -289,18 +289,6 @@
     "verified": true
   },
   {
-    "license": "MOH-2007-00023",
-    "name": "Dr. Abebe Assefa",
-    "specialty": "Pediatrics",
-    "town": "Bahir Dar",
-    "languages": [
-      "Amharic"
-    ],
-    "rate": 350,
-    "rating": 3.5,
-    "verified": false
-  },
-  {
     "license": "MOH-2008-00024",
     "name": "Dr. Kalkidan Girma",
     "specialty": "Orthopedics",
@@ -326,19 +314,6 @@
     "rate": 600,
     "rating": 3.2,
     "verified": true
-  },
-  {
-    "license": "MOH-2010-00026",
-    "name": "Dr. Tigist Negash",
-    "specialty": "Radiology",
-    "town": "Gondar",
-    "languages": [
-      "Amharic",
-      "Sidamo"
-    ],
-    "rate": 350,
-    "rating": 4.3,
-    "verified": false
   },
   {
     "license": "MOH-2011-00027",
@@ -405,18 +380,6 @@
     "verified": true
   },
   {
-    "license": "MOH-2016-00032",
-    "name": "Dr. Bekele Kassa",
-    "specialty": "Cardiology",
-    "town": "Addis Ababa",
-    "languages": [
-      "Amharic"
-    ],
-    "rate": 1200,
-    "rating": 4.0,
-    "verified": false
-  },
-  {
     "license": "MOH-2017-00033",
     "name": "Dr. Biruk Desta",
     "specialty": "Dermatology",
@@ -457,20 +420,6 @@
     "verified": true
   },
   {
-    "license": "MOH-2020-00036",
-    "name": "Dr. Mulugeta Assefa",
-    "specialty": "Cardiology",
-    "town": "Hawassa",
-    "languages": [
-      "Amharic",
-      "Somali",
-      "Sidamo"
-    ],
-    "rate": 1250,
-    "rating": 5.0,
-    "verified": false
-  },
-  {
     "license": "MOH-2021-00037",
     "name": "Dr. Haile Tekle",
     "specialty": "General Practice",
@@ -481,19 +430,6 @@
     "rate": 850,
     "rating": 4.8,
     "verified": true
-  },
-  {
-    "license": "MOH-2022-00038",
-    "name": "Dr. Genet Negash",
-    "specialty": "Radiology",
-    "town": "Dire Dawa",
-    "languages": [
-      "Amharic",
-      "Somali"
-    ],
-    "rate": 1400,
-    "rating": 3.6,
-    "verified": false
   },
   {
     "license": "MOH-2023-00039",
@@ -668,18 +604,6 @@
     "verified": true
   },
   {
-    "license": "MOH-2016-00052",
-    "name": "Dr. Tsion Abera",
-    "specialty": "Obstetrics",
-    "town": "Axum",
-    "languages": [
-      "Amharic"
-    ],
-    "rate": 1150,
-    "rating": 4.4,
-    "verified": false
-  },
-  {
     "license": "MOH-2017-00053",
     "name": "Dr. Tsion Assefa",
     "specialty": "Orthopedics",
@@ -731,19 +655,6 @@
     "rate": 950,
     "rating": 4.6,
     "verified": true
-  },
-  {
-    "license": "MOH-2021-00057",
-    "name": "Dr. Yared Negash",
-    "specialty": "Orthopedics",
-    "town": "Debre Birhan",
-    "languages": [
-      "Amharic",
-      "Sidamo"
-    ],
-    "rate": 1100,
-    "rating": 3.9,
-    "verified": false
   },
   {
     "license": "MOH-2022-00058",
@@ -808,18 +719,6 @@
     "rate": 1400,
     "rating": 4.0,
     "verified": true
-  },
-  {
-    "license": "MOH-2007-00063",
-    "name": "Dr. Eden Negash",
-    "specialty": "Emergency Medicine",
-    "town": "Mekelle",
-    "languages": [
-      "Amharic"
-    ],
-    "rate": 1000,
-    "rating": 4.3,
-    "verified": false
   },
   {
     "license": "MOH-2008-00064",
@@ -887,20 +786,6 @@
     "verified": true
   },
   {
-    "license": "MOH-2013-00069",
-    "name": "Dr. Abebe Lemma",
-    "specialty": "General Practice",
-    "town": "Mekelle",
-    "languages": [
-      "Amharic",
-      "Sidamo",
-      "English"
-    ],
-    "rate": 900,
-    "rating": 4.7,
-    "verified": false
-  },
-  {
     "license": "MOH-2014-00070",
     "name": "Dr. Helen Tadesse",
     "specialty": "Family Medicine",
@@ -942,31 +827,6 @@
     "verified": true
   },
   {
-    "license": "MOH-2017-00073",
-    "name": "Dr. Yonas Kassa",
-    "specialty": "Gynecology",
-    "town": "Mekelle",
-    "languages": [
-      "Amharic"
-    ],
-    "rate": 900,
-    "rating": 3.6,
-    "verified": false
-  },
-  {
-    "license": "MOH-2018-00074",
-    "name": "Dr. Biruk Tadesse",
-    "specialty": "Cardiology",
-    "town": "Gondar",
-    "languages": [
-      "Amharic",
-      "Somali"
-    ],
-    "rate": 1150,
-    "rating": 3.1,
-    "verified": false
-  },
-  {
     "license": "MOH-2019-00075",
     "name": "Dr. Bethlehem Yohannes",
     "specialty": "Cardiology",
@@ -977,18 +837,6 @@
     "rate": 300,
     "rating": 4.9,
     "verified": true
-  },
-  {
-    "license": "MOH-2020-00076",
-    "name": "Dr. Feven Getachew",
-    "specialty": "Emergency Medicine",
-    "town": "Hawassa",
-    "languages": [
-      "Amharic"
-    ],
-    "rate": 1350,
-    "rating": 3.2,
-    "verified": false
   },
   {
     "license": "MOH-2021-00077",
@@ -1002,18 +850,6 @@
     "rate": 1450,
     "rating": 4.4,
     "verified": true
-  },
-  {
-    "license": "MOH-2022-00078",
-    "name": "Dr. Mekdes Ayele",
-    "specialty": "Ophthalmology",
-    "town": "Addis Ababa",
-    "languages": [
-      "Amharic"
-    ],
-    "rate": 750,
-    "rating": 4.2,
-    "verified": false
   },
   {
     "license": "MOH-2023-00079",
@@ -1040,18 +876,6 @@
     "rate": 850,
     "rating": 4.1,
     "verified": true
-  },
-  {
-    "license": "MOH-2005-00081",
-    "name": "Dr. Nahom Abera",
-    "specialty": "Radiology",
-    "town": "Shashemene",
-    "languages": [
-      "Amharic"
-    ],
-    "rate": 1050,
-    "rating": 3.2,
-    "verified": false
   },
   {
     "license": "MOH-2006-00082",
@@ -1163,20 +987,6 @@
     "verified": true
   },
   {
-    "license": "MOH-2014-00090",
-    "name": "Dr. Hana Gebre",
-    "specialty": "Pediatrics",
-    "town": "Hawassa",
-    "languages": [
-      "Amharic",
-      "English",
-      "Tigrinya"
-    ],
-    "rate": 700,
-    "rating": 4.4,
-    "verified": false
-  },
-  {
     "license": "MOH-2015-00091",
     "name": "Dr. Dawit Gebre",
     "specialty": "General Practice",
@@ -1244,20 +1054,6 @@
     "verified": true
   },
   {
-    "license": "MOH-2020-00096",
-    "name": "Dr. Selam Negash",
-    "specialty": "Surgery",
-    "town": "Hawassa",
-    "languages": [
-      "Amharic",
-      "English",
-      "Tigrinya"
-    ],
-    "rate": 750,
-    "rating": 4.7,
-    "verified": false
-  },
-  {
     "license": "MOH-2021-00097",
     "name": "Dr. Bekele Worku",
     "specialty": "Pediatrics",
@@ -1297,19 +1093,5 @@
     "rate": 750,
     "rating": 4.4,
     "verified": true
-  },
-  {
-    "license": "MOH-2024-00100",
-    "name": "Dr. Hana Mengistu",
-    "specialty": "Dermatology",
-    "town": "Dire Dawa",
-    "languages": [
-      "Amharic",
-      "Tigrinya",
-      "Somali"
-    ],
-    "rate": 650,
-    "rating": 4.3,
-    "verified": false
   }
 ]

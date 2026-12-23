@@ -108,7 +108,7 @@ def test_session_and_meta_are_public(anon):
     status, body = anon.get("/session")
     assert status == 200 and body["user"] is None and body["csrf"]
     status, meta = anon.get("/meta")
-    assert "Adama" in meta["towns"] and meta["specialties"]["Pediatrics"] == 6
+    assert "Adama" in meta["towns"] and meta["specialties"]["Pediatrics"] == 4
     assert [u["label"] for u in meta["urgency"]] == ["Emergency", "Urgent", "Routine"]
     assert list(meta["statuses"]) == ["waiting", "booked", "visited", "not matched",
                                      "withdrawn", "cancelled"]
@@ -316,11 +316,11 @@ def test_admin_cancel_booking_updates_the_requester(user, admin, app):
 def test_admin_dashboard_lists_and_reset(user, admin, app):
     user.post("/requests", REQUEST)
     dash = admin.get("/admin/dashboard")[1]
-    assert dash["doctors"] == 100 and dash["pending_total"] == 51 and len(dash["queue"]) == 12
+    assert dash["doctors"] == 83 and dash["pending_total"] == 51 and len(dash["queue"]) == 12
     assert dash["queue"][0]["urgency_label"] == "Emergency"
     assert admin.get("/admin/requests?status=bogus")[0] == 404
     assert len(admin.get("/admin/requests")[1]["requests"]) == 51
-    assert len(admin.get("/admin/doctors?q=pedi")[1]["doctors"]) == 6
+    assert len(admin.get("/admin/doctors?q=pedi")[1]["doctors"]) == 4
     users = admin.get("/admin/users")[1]["users"]
     assert {u["username"] for u in users} == {"admin", "abebe"}
     assert "password_hash" not in json.dumps(users) and "salt" not in json.dumps(users)

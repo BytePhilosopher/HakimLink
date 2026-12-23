@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { Button, ButtonLink, Card, DayTimeline, Loading, LoadError, Rating, VerifiedBadge } from "../components/ui.jsx";
-import { del, post } from "../lib/api.js";
+import { del } from "../lib/api.js";
 import { birr, km, useApi, useApp, useToast } from "../lib/app.jsx";
 import { clock, clockRange, duration, specialtyHelp } from "../lib/plain.js";
 
@@ -10,7 +10,7 @@ export default function DoctorProfile() {
   const { user, refreshMeta } = useApp();
   const notify = useToast();
   const navigate = useNavigate();
-  const { data, error, loading, reload } = useApi(`/doctors/${encodeURIComponent(license)}`);
+  const { data, error, loading } = useApi(`/doctors/${encodeURIComponent(license)}`);
   const [busy, setBusy] = useState(null);
 
   if (loading && !data) return <Loading />;
@@ -28,20 +28,6 @@ export default function DoctorProfile() {
       navigate("/admin/doctors");
     } catch (err) {
       notify(err.message, "error");
-      setBusy(null);
-    }
-  };
-
-  const cancelBooking = async (b) => {
-    if (!window.confirm(`Cancel the booking ${b.time}?`)) return;
-    setBusy(b.time);
-    try {
-      const res = await post(`/admin/doctors/${doctor.license}/cancel-booking`, { start: b.start, end: b.end });
-      notify(res.message);
-      reload();
-    } catch (err) {
-      notify(err.message, "error");
-    } finally {
       setBusy(null);
     }
   };
@@ -103,11 +89,8 @@ export default function DoctorProfile() {
           {bookings.length ? (
             <ul className="divide-y divide-slate-100 text-sm">
               {bookings.map((b) => (
-                <li key={b.time} className="flex items-center justify-between py-2">
+                <li key={b.time} className="py-2">
                   <span className="font-medium">Busy {clockRange(b.time)} <span className="text-slate-500">({duration(b.end - b.start)})</span></span>
-                  {user.is_admin && (
-                    <Button variant="ghost" size="sm" busy={busy === b.time} onClick={() => cancelBooking(b)}>Cancel booking</Button>
-                  )}
                 </li>
               ))}
             </ul>

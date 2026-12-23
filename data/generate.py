@@ -75,7 +75,7 @@ def generate_doctors(count, seed=42, towns=None):
             "languages": languages,
             "rate": rng.randrange(300, 1550, 50),          # ETB per hour
             "rating": round(rng.uniform(3.0, 5.0), 1),
-            "verified": rng.random() < 0.9,                # ~10% unverified
+            "verified": True,                              # only verified doctors are listed
         })
     return doctors
 
