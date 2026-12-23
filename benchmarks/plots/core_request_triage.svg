@@ -1,14 +1,14 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="640" height="400" viewBox="0 0 640 400" font-family="Helvetica, Arial, sans-serif" role="img" aria-label="Request triage: Min-Heap vs list">
 <rect width="640" height="400" fill="#ffffff"/>
 <text x="72" y="26" font-size="15" font-weight="600" fill="#191919">Request triage: Min-Heap vs list</text>
-<line x1="72" x2="576" y1="296.0" y2="296.0" stroke="#e6e6e6" stroke-width="1"/>
-<text x="64" y="300.0" font-size="11" text-anchor="end" fill="#666666">1</text>
-<line x1="72" x2="576" y1="238.7" y2="238.7" stroke="#e6e6e6" stroke-width="1"/>
-<text x="64" y="242.7" font-size="11" text-anchor="end" fill="#666666">10</text>
-<line x1="72" x2="576" y1="181.3" y2="181.3" stroke="#e6e6e6" stroke-width="1"/>
-<text x="64" y="185.3" font-size="11" text-anchor="end" fill="#666666">100</text>
-<line x1="72" x2="576" y1="124.0" y2="124.0" stroke="#e6e6e6" stroke-width="1"/>
-<text x="64" y="128.0" font-size="11" text-anchor="end" fill="#666666">1,000</text>
+<line x1="72" x2="576" y1="293.6" y2="293.6" stroke="#e6e6e6" stroke-width="1"/>
+<text x="64" y="297.6" font-size="11" text-anchor="end" fill="#666666">1</text>
+<line x1="72" x2="576" y1="236.3" y2="236.3" stroke="#e6e6e6" stroke-width="1"/>
+<text x="64" y="240.3" font-size="11" text-anchor="end" fill="#666666">10</text>
+<line x1="72" x2="576" y1="179.0" y2="179.0" stroke="#e6e6e6" stroke-width="1"/>
+<text x="64" y="183.0" font-size="11" text-anchor="end" fill="#666666">100</text>
+<line x1="72" x2="576" y1="121.7" y2="121.7" stroke="#e6e6e6" stroke-width="1"/>
+<text x="64" y="125.7" font-size="11" text-anchor="end" fill="#666666">1,000</text>
 <text x="72.0" y="362" font-size="11" text-anchor="middle" fill="#666666">100</text>
 <text x="202.5" y="362" font-size="11" text-anchor="middle" fill="#666666">500</text>
 <text x="258.7" y="362" font-size="11" text-anchor="middle" fill="#666666">1,000</text>
@@ -24,19 +24,19 @@
 <line x1="168" x2="186" y1="48" y2="48" stroke="#f47230" stroke-width="2"/>
 <circle cx="177" cy="48" r="4" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
 <text x="192" y="52" font-size="12" fill="#191919">Naive list</text>
-<polyline points="72.0,333.9 202.5,285.6 258.7,267.3 389.3,203.2 445.5,203.5 576.0,157.5" fill="none" stroke="#257de0" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
-<circle cx="72.0" cy="333.9" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>Min-Heap: 100 -> 0.218</title></circle>
-<circle cx="202.5" cy="285.6" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>Min-Heap: 500 -> 1.52</title></circle>
-<circle cx="258.7" cy="267.3" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>Min-Heap: 1,000 -> 3.17</title></circle>
-<circle cx="389.3" cy="203.2" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>Min-Heap: 5,000 -> 41.6</title></circle>
-<circle cx="445.5" cy="203.5" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>Min-Heap: 10,000 -> 41</title></circle>
-<circle cx="576.0" cy="157.5" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>Min-Heap: 50,000 -> 260</title></circle>
-<text x="584.0" y="161.5" font-size="11" fill="#191919">260</text>
-<polyline points="72.0,312.3 202.5,232.4 258.7,195.8 389.3,112.6 445.5,80.1" fill="none" stroke="#f47230" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
-<circle cx="72.0" cy="312.3" r="4" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>Naive list: 100 -> 0.521</title></circle>
-<circle cx="202.5" cy="232.4" r="4" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>Naive list: 500 -> 12.9</title></circle>
-<circle cx="258.7" cy="195.8" r="4" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>Naive list: 1,000 -> 55.9</title></circle>
-<circle cx="389.3" cy="112.6" r="4" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>Naive list: 5,000 -> 1.58e+03</title></circle>
-<circle cx="445.5" cy="80.1" r="4" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>Naive list: 10,000 -> 5.82e+03</title></circle>
-<text x="453.5" y="84.1" font-size="11" fill="#191919">5.82e+03</text>
+<polyline points="72.0,333.9 202.5,285.8 258.7,266.2 389.3,217.0 445.5,200.7 576.0,143.7" fill="none" stroke="#257de0" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="72.0" cy="333.9" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>Min-Heap: 100 -> 0.198</title></circle>
+<circle cx="202.5" cy="285.8" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>Min-Heap: 500 -> 1.37</title></circle>
+<circle cx="258.7" cy="266.2" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>Min-Heap: 1,000 -> 3</title></circle>
+<circle cx="389.3" cy="217.0" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>Min-Heap: 5,000 -> 21.7</title></circle>
+<circle cx="445.5" cy="200.7" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>Min-Heap: 10,000 -> 41.8</title></circle>
+<circle cx="576.0" cy="143.7" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>Min-Heap: 50,000 -> 412</title></circle>
+<text x="584.0" y="147.7" font-size="11" fill="#191919">412</text>
+<polyline points="72.0,312.0 202.5,232.7 258.7,197.5 389.3,112.5 445.5,80.1" fill="none" stroke="#f47230" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="72.0" cy="312.0" r="4" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>Naive list: 100 -> 0.477</title></circle>
+<circle cx="202.5" cy="232.7" r="4" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>Naive list: 500 -> 11.5</title></circle>
+<circle cx="258.7" cy="197.5" r="4" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>Naive list: 1,000 -> 47.5</title></circle>
+<circle cx="389.3" cy="112.5" r="4" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>Naive list: 5,000 -> 1.45e+03</title></circle>
+<circle cx="445.5" cy="80.1" r="4" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>Naive list: 10,000 -> 5.31e+03</title></circle>
+<text x="453.5" y="84.1" font-size="11" fill="#191919">5.31e+03</text>
 </svg>

@@ -1,14 +1,14 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="640" height="400" viewBox="0 0 640 400" font-family="Helvetica, Arial, sans-serif" role="img" aria-label="Booking conflict: Interval Tree vs list">
 <rect width="640" height="400" fill="#ffffff"/>
 <text x="72" y="26" font-size="15" font-weight="600" fill="#191919">Booking conflict: Interval Tree vs list</text>
-<line x1="72" x2="576" y1="331.5" y2="331.5" stroke="#e6e6e6" stroke-width="1"/>
-<text x="64" y="335.5" font-size="11" text-anchor="end" fill="#666666">1</text>
-<line x1="72" x2="576" y1="263.1" y2="263.1" stroke="#e6e6e6" stroke-width="1"/>
-<text x="64" y="267.1" font-size="11" text-anchor="end" fill="#666666">10</text>
-<line x1="72" x2="576" y1="194.8" y2="194.8" stroke="#e6e6e6" stroke-width="1"/>
-<text x="64" y="198.8" font-size="11" text-anchor="end" fill="#666666">100</text>
-<line x1="72" x2="576" y1="126.5" y2="126.5" stroke="#e6e6e6" stroke-width="1"/>
-<text x="64" y="130.5" font-size="11" text-anchor="end" fill="#666666">1,000</text>
+<line x1="72" x2="576" y1="326.9" y2="326.9" stroke="#e6e6e6" stroke-width="1"/>
+<text x="64" y="330.9" font-size="11" text-anchor="end" fill="#666666">1</text>
+<line x1="72" x2="576" y1="255.4" y2="255.4" stroke="#e6e6e6" stroke-width="1"/>
+<text x="64" y="259.4" font-size="11" text-anchor="end" fill="#666666">10</text>
+<line x1="72" x2="576" y1="183.9" y2="183.9" stroke="#e6e6e6" stroke-width="1"/>
+<text x="64" y="187.9" font-size="11" text-anchor="end" fill="#666666">100</text>
+<line x1="72" x2="576" y1="112.5" y2="112.5" stroke="#e6e6e6" stroke-width="1"/>
+<text x="64" y="116.5" font-size="11" text-anchor="end" fill="#666666">1,000</text>
 <text x="72.0" y="362" font-size="11" text-anchor="middle" fill="#666666">100</text>
 <text x="202.5" y="362" font-size="11" text-anchor="middle" fill="#666666">500</text>
 <text x="258.7" y="362" font-size="11" text-anchor="middle" fill="#666666">1,000</text>
@@ -24,20 +24,20 @@
 <line x1="203" x2="221" y1="48" y2="48" stroke="#f47230" stroke-width="2"/>
 <circle cx="212" cy="48" r="4" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
 <text x="227" y="52" font-size="12" fill="#191919">Naive list</text>
-<polyline points="72.0,332.0 202.5,322.5 258.7,320.8 389.3,277.3 445.5,310.7 576.0,286.2" fill="none" stroke="#257de0" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
-<circle cx="72.0" cy="332.0" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>Interval Tree: 100 -> 0.983</title></circle>
-<circle cx="202.5" cy="322.5" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>Interval Tree: 500 -> 1.35</title></circle>
-<circle cx="258.7" cy="320.8" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>Interval Tree: 1,000 -> 1.43</title></circle>
-<circle cx="389.3" cy="277.3" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>Interval Tree: 5,000 -> 6.2</title></circle>
-<circle cx="445.5" cy="310.7" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>Interval Tree: 10,000 -> 2.02</title></circle>
-<circle cx="576.0" cy="286.2" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>Interval Tree: 50,000 -> 4.6</title></circle>
-<text x="584.0" y="290.2" font-size="11" fill="#191919">4.6</text>
-<polyline points="72.0,280.5 202.5,235.7 258.7,218.9 389.3,144.0 445.5,147.5 576.0,82.0" fill="none" stroke="#f47230" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
-<circle cx="72.0" cy="280.5" r="4" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>Naive list: 100 -> 5.58</title></circle>
-<circle cx="202.5" cy="235.7" r="4" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>Naive list: 500 -> 25.2</title></circle>
-<circle cx="258.7" cy="218.9" r="4" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>Naive list: 1,000 -> 44.4</title></circle>
-<circle cx="389.3" cy="144.0" r="4" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>Naive list: 5,000 -> 554</title></circle>
-<circle cx="445.5" cy="147.5" r="4" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>Naive list: 10,000 -> 492</title></circle>
-<circle cx="576.0" cy="82.0" r="4" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>Naive list: 50,000 -> 4.48e+03</title></circle>
-<text x="584.0" y="86.0" font-size="11" fill="#191919">4.48e+03</text>
+<polyline points="72.0,331.4 202.5,321.2 258.7,318.1 389.3,304.4 445.5,278.1 576.0,296.4" fill="none" stroke="#257de0" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="72.0" cy="331.4" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>Interval Tree: 100 -> 0.864</title></circle>
+<circle cx="202.5" cy="321.2" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>Interval Tree: 500 -> 1.2</title></circle>
+<circle cx="258.7" cy="318.1" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>Interval Tree: 1,000 -> 1.33</title></circle>
+<circle cx="389.3" cy="304.4" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>Interval Tree: 5,000 -> 2.06</title></circle>
+<circle cx="445.5" cy="278.1" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>Interval Tree: 10,000 -> 4.82</title></circle>
+<circle cx="576.0" cy="296.4" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>Interval Tree: 50,000 -> 2.67</title></circle>
+<text x="584.0" y="300.4" font-size="11" fill="#191919">2.67</text>
+<polyline points="72.0,281.4 202.5,232.1 258.7,210.5 389.3,156.2 445.5,135.5 576.0,82.6" fill="none" stroke="#f47230" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="72.0" cy="281.4" r="4" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>Naive list: 100 -> 4.32</title></circle>
+<circle cx="202.5" cy="232.1" r="4" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>Naive list: 500 -> 21.2</title></circle>
+<circle cx="258.7" cy="210.5" r="4" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>Naive list: 1,000 -> 42.4</title></circle>
+<circle cx="389.3" cy="156.2" r="4" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>Naive list: 5,000 -> 245</title></circle>
+<circle cx="445.5" cy="135.5" r="4" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>Naive list: 10,000 -> 477</title></circle>
+<circle cx="576.0" cy="82.6" r="4" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>Naive list: 50,000 -> 2.62e+03</title></circle>
+<text x="584.0" y="86.6" font-size="11" fill="#191919">2.62e+03</text>
 </svg>
