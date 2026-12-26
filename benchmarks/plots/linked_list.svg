@@ -1,16 +1,18 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="640" height="400" viewBox="0 0 640 400" font-family="Helvetica, Arial, sans-serif" role="img" aria-label="Activity log: linked list vs Python list">
 <rect width="640" height="400" fill="#ffffff"/>
 <text x="72" y="26" font-size="15" font-weight="600" fill="#191919">Activity log: linked list vs Python list</text>
-<line x1="72" x2="576" y1="301.8" y2="301.8" stroke="#e6e6e6" stroke-width="1"/>
-<text x="64" y="305.8" font-size="11" text-anchor="end" fill="#666666">0.1</text>
-<line x1="72" x2="576" y1="252.6" y2="252.6" stroke="#e6e6e6" stroke-width="1"/>
-<text x="64" y="256.6" font-size="11" text-anchor="end" fill="#666666">1</text>
-<line x1="72" x2="576" y1="203.5" y2="203.5" stroke="#e6e6e6" stroke-width="1"/>
-<text x="64" y="207.5" font-size="11" text-anchor="end" fill="#666666">10</text>
-<line x1="72" x2="576" y1="154.3" y2="154.3" stroke="#e6e6e6" stroke-width="1"/>
-<text x="64" y="158.3" font-size="11" text-anchor="end" fill="#666666">100</text>
-<line x1="72" x2="576" y1="105.1" y2="105.1" stroke="#e6e6e6" stroke-width="1"/>
-<text x="64" y="109.1" font-size="11" text-anchor="end" fill="#666666">1,000</text>
+<line x1="72" x2="576" y1="343.4" y2="343.4" stroke="#e6e6e6" stroke-width="1"/>
+<text x="64" y="347.4" font-size="11" text-anchor="end" fill="#666666">0.01</text>
+<line x1="72" x2="576" y1="294.9" y2="294.9" stroke="#e6e6e6" stroke-width="1"/>
+<text x="64" y="298.9" font-size="11" text-anchor="end" fill="#666666">0.1</text>
+<line x1="72" x2="576" y1="246.3" y2="246.3" stroke="#e6e6e6" stroke-width="1"/>
+<text x="64" y="250.3" font-size="11" text-anchor="end" fill="#666666">1</text>
+<line x1="72" x2="576" y1="197.7" y2="197.7" stroke="#e6e6e6" stroke-width="1"/>
+<text x="64" y="201.7" font-size="11" text-anchor="end" fill="#666666">10</text>
+<line x1="72" x2="576" y1="149.2" y2="149.2" stroke="#e6e6e6" stroke-width="1"/>
+<text x="64" y="153.2" font-size="11" text-anchor="end" fill="#666666">100</text>
+<line x1="72" x2="576" y1="100.6" y2="100.6" stroke="#e6e6e6" stroke-width="1"/>
+<text x="64" y="104.6" font-size="11" text-anchor="end" fill="#666666">1,000</text>
 <text x="72.0" y="362" font-size="11" text-anchor="middle" fill="#666666">100</text>
 <text x="189.4" y="362" font-size="11" text-anchor="middle" fill="#666666">500</text>
 <text x="240.0" y="362" font-size="11" text-anchor="middle" fill="#666666">1,000</text>
@@ -27,22 +29,22 @@
 <line x1="224" x2="242" y1="48" y2="48" stroke="#f47230" stroke-width="2"/>
 <circle cx="233" cy="48" r="4" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
 <text x="248" y="52" font-size="12" fill="#191919">list.insert(0, x)</text>
-<polyline points="72.0,309.1 189.4,275.1 240.0,260.9 357.4,223.0 408.0,205.4 525.4,173.5 576.0,160.8" fill="none" stroke="#257de0" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
-<circle cx="72.0" cy="309.1" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>DoublyLinkedList: 100 -> 0.071</title></circle>
-<circle cx="189.4" cy="275.1" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>DoublyLinkedList: 500 -> 0.35</title></circle>
-<circle cx="240.0" cy="260.9" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>DoublyLinkedList: 1,000 -> 0.68</title></circle>
-<circle cx="357.4" cy="223.0" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>DoublyLinkedList: 5,000 -> 4</title></circle>
-<circle cx="408.0" cy="205.4" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>DoublyLinkedList: 10,000 -> 9.15</title></circle>
-<circle cx="525.4" cy="173.5" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>DoublyLinkedList: 50,000 -> 40.6</title></circle>
-<circle cx="576.0" cy="160.8" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>DoublyLinkedList: 100,000 -> 73.6</title></circle>
-<text x="584.0" y="164.8" font-size="11" fill="#191919">73.6</text>
-<polyline points="72.0,335.3 189.4,287.3 240.0,263.4 357.4,197.9 408.0,170.7 525.4,108.3 576.0,78.7" fill="none" stroke="#f47230" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
-<circle cx="72.0" cy="335.3" r="4" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>list.insert(0, x): 100 -> 0.0208</title></circle>
-<circle cx="189.4" cy="287.3" r="4" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>list.insert(0, x): 500 -> 0.197</title></circle>
-<circle cx="240.0" cy="263.4" r="4" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>list.insert(0, x): 1,000 -> 0.602</title></circle>
-<circle cx="357.4" cy="197.9" r="4" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>list.insert(0, x): 5,000 -> 13</title></circle>
-<circle cx="408.0" cy="170.7" r="4" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>list.insert(0, x): 10,000 -> 46.3</title></circle>
-<circle cx="525.4" cy="108.3" r="4" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>list.insert(0, x): 50,000 -> 862</title></circle>
-<circle cx="576.0" cy="78.7" r="4" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>list.insert(0, x): 100,000 -> 3.46e+03</title></circle>
-<text x="584.0" y="82.7" font-size="11" fill="#191919">3.46e+03</text>
+<polyline points="72.0,311.2 189.4,276.4 240.0,261.3 357.4,225.9 408.0,212.2 525.4,177.3 576.0,162.7" fill="none" stroke="#257de0" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="72.0" cy="311.2" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>DoublyLinkedList: 100 -> 0.0461</title></circle>
+<circle cx="189.4" cy="276.4" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>DoublyLinkedList: 500 -> 0.24</title></circle>
+<circle cx="240.0" cy="261.3" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>DoublyLinkedList: 1,000 -> 0.49</title></circle>
+<circle cx="357.4" cy="225.9" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>DoublyLinkedList: 5,000 -> 2.63</title></circle>
+<circle cx="408.0" cy="212.2" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>DoublyLinkedList: 10,000 -> 5.03</title></circle>
+<circle cx="525.4" cy="177.3" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>DoublyLinkedList: 50,000 -> 26.4</title></circle>
+<circle cx="576.0" cy="162.7" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>DoublyLinkedList: 100,000 -> 52.7</title></circle>
+<text x="584.0" y="166.7" font-size="11" fill="#191919">52.7</text>
+<polyline points="72.0,335.4 189.4,289.1 240.0,265.4 357.4,203.0 408.0,174.8 525.4,107.7 576.0,78.6" fill="none" stroke="#f47230" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="72.0" cy="335.4" r="4" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>list.insert(0, x): 100 -> 0.0146</title></circle>
+<circle cx="189.4" cy="289.1" r="4" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>list.insert(0, x): 500 -> 0.131</title></circle>
+<circle cx="240.0" cy="265.4" r="4" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>list.insert(0, x): 1,000 -> 0.404</title></circle>
+<circle cx="357.4" cy="203.0" r="4" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>list.insert(0, x): 5,000 -> 7.79</title></circle>
+<circle cx="408.0" cy="174.8" r="4" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>list.insert(0, x): 10,000 -> 29.7</title></circle>
+<circle cx="525.4" cy="107.7" r="4" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>list.insert(0, x): 50,000 -> 716</title></circle>
+<circle cx="576.0" cy="78.6" r="4" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>list.insert(0, x): 100,000 -> 2.85e+03</title></circle>
+<text x="584.0" y="82.6" font-size="11" fill="#191919">2.85e+03</text>
 </svg>
