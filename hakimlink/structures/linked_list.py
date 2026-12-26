@@ -9,6 +9,8 @@ Owner: Zufan Fekadie
 class _Node:
     """Single node in a doubly linked list."""
 
+    __slots__ = ("event", "prev", "next")
+
     def __init__(self, event):
         self.event = event
         self.prev = None
