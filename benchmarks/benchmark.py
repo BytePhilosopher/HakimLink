@@ -130,7 +130,12 @@ def bench_conflict(n, rng, repeats):
 def bench_dijkstra(repeats):
     graph.load_graph(str(TOWNS_FILE))
     sources = list(graph.towns)
-    return median_ms(lambda: [graph.dijkstra(s) for s in sources], repeats) / len(sources)
+
+    def run_uncached():
+        graph.clear_cache()
+        return [graph.dijkstra(source) for source in sources]
+
+    return median_ms(run_uncached, repeats) / len(sources)
 
 
 CORE = [

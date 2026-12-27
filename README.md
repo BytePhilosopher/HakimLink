@@ -111,8 +111,8 @@ When a request is processed, the matching engine:
 1. Takes the most urgent request from the **Min-Heap** (Emergency, then Urgent, then Routine).
 2. Finds doctors with the requested specialty in the **Trie**.
 3. Loads their profiles from the **Hash Table**.
-4. Ranks them by road distance using **Dijkstra** on the **Weighted Graph**.
-5. Books the nearest doctor whose **Interval Tree** shows no conflict, or suggests the next free slot.
+4. Ranks them by road distance using **Dijkstra** on the engine's **Weighted Graph**.
+5. Books the nearest doctor whose **Interval Tree** shows no conflict, or suggests the next free slot; bookings include the shortest road route.
 6. Records the booking in the **Doubly Linked List** activity log.
 
 ## API reference
@@ -125,12 +125,14 @@ table = HashTable()
 table.put(key, value); table.get(key); table.remove(key); table.contains(key); table.items()
 table.register(key, value)          # False if the key already exists
 
-from hakimlink.structures import graph
-graph.load_graph("data/towns.json") # {"towns": [...], "roads": [{"from", "to", "km"}]}
-graph.add_town(town); graph.add_road(a, b, km); graph.remove_road(a, b)
-graph.neighbors(town)               # [(town, km), ...]
-graph.dijkstra(source)              # {town: km}; unreachable = float("inf")
-graph.clear()                       # remove every town and road
+from hakimlink.structures.graph import Graph
+road_graph = Graph()
+road_graph.load("data/towns.json")   # {"towns": [...], "roads": [{"from", "to", "km"}]}
+road_graph.add_town(town); road_graph.add_road(a, b, km); road_graph.remove_road(a, b)
+road_graph.neighbors(town)           # [(town, km), ...]
+road_graph.dijkstra(source)           # {town: km}; unreachable = float("inf")
+road_graph.shortest_path(a, b)        # (km, [towns]); (inf, []) if unreachable
+road_graph.clear()                    # remove towns, roads and cached paths
 
 from hakimlink.structures import min_heap
 heap = min_heap.create_heap()

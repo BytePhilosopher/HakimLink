@@ -1,211 +1,183 @@
-
-"""
-Weighted undirected graph using an adjacency list
-and Dijkstra's shortest path algorithm.
-
-Ethiopian town network; road distances in km.
-
-Owner: Lawgaw Sefineh
-Status: Implemented.
-"""
-
-
-# TODO: implement
+"""Weighted undirected town graph and Dijkstra shortest paths."""
 
 import json
 import math
+
 from hakimlink.structures.hash_table import HashTable
-from hakimlink.structures.min_heap import (
-    create_heap,
-    insert,
-    extract_min,
-    is_empty
-)
-
-# Store the graph using our Custom HashTable
-graph = HashTable()
-
-# Keep a list of town names for Dijkstra
-towns = []
+from hakimlink.structures.min_heap import create_heap, extract_min, insert, is_empty
 
 
-# 1. Add a town
+class Graph:
+    """Adjacency-list graph with cached shortest-path results per source."""
+
+    def __init__(self):
+        self.graph = HashTable()
+        self.towns = []
+        self._shortest_paths = {}
+
+    def add_town(self, town):
+        if not isinstance(town, str) or not town.strip():
+            raise ValueError("Town name must be a non-empty string")
+
+        added = self.graph.register(town, [])
+        if added:
+            self.towns.append(town)
+            self.clear_cache()
+        return added
+
+    def add_road(self, a, b, km):
+        if not self.graph.contains(a) or not self.graph.contains(b):
+            raise ValueError("Both towns must exist in the graph")
+        if a == b:
+            raise ValueError("A town cannot have a road to itself")
+        if isinstance(km, bool) or not isinstance(km, (int, float)):
+            raise ValueError("Distance must be a number")
+        if not math.isfinite(km) or km < 0:
+            raise ValueError("Distance must be a finite non-negative number")
+
+        neighbors_a = self.graph.get(a)
+        neighbors_b = self.graph.get(b)
+        for neighbors, town in ((neighbors_a, b), (neighbors_b, a)):
+            for index, (neighbor, _distance) in enumerate(neighbors):
+                if neighbor == town:
+                    neighbors[index] = (town, km)
+                    break
+            else:
+                neighbors.append((town, km))
+
+        self.graph.put(a, neighbors_a)
+        self.graph.put(b, neighbors_b)
+        self.clear_cache()
+
+    def remove_road(self, a, b):
+        if not self.graph.contains(a) or not self.graph.contains(b):
+            raise ValueError("Both towns must exist in the graph")
+
+        neighbors_a = self.graph.get(a)
+        neighbors_b = self.graph.get(b)
+        new_a = [(town, distance) for town, distance in neighbors_a if town != b]
+        new_b = [(town, distance) for town, distance in neighbors_b if town != a]
+        removed = len(new_a) < len(neighbors_a)
+        if removed:
+            self.graph.put(a, new_a)
+            self.graph.put(b, new_b)
+            self.clear_cache()
+        return removed
+
+    def neighbors(self, town):
+        if not self.graph.contains(town):
+            raise ValueError(f"Town not found: {town}")
+        return list(self.graph.get(town))
+
+    def clear(self):
+        self.graph = HashTable()
+        self.towns.clear()
+        self.clear_cache()
+
+    def clear_cache(self):
+        self._shortest_paths.clear()
+
+    def load(self, path):
+        with open(path, "r", encoding="utf-8") as file:
+            data = json.load(file)
+
+        replacement = Graph()
+        for town in data["towns"]:
+            replacement.add_town(town)
+        for road in data["roads"]:
+            replacement.add_road(road["from"], road["to"], road["km"])
+
+        self.graph = replacement.graph
+        self.towns[:] = replacement.towns
+        self.clear_cache()
+        return True
+
+    def _dijkstra_data(self, source):
+        if not self.graph.contains(source):
+            raise ValueError(f"Town not found: {source}")
+        cached = self._shortest_paths.get(source)
+        if cached is not None:
+            return cached
+
+        distances = {town: float("inf") for town in self.towns}
+        previous = {source: None}
+        distances[source] = 0
+        heap = create_heap()
+        insert(heap, (0, source))
+
+        while not is_empty(heap):
+            current_distance, current_town = extract_min(heap)
+            if current_distance != distances[current_town]:
+                continue
+            for neighbor, road_distance in self.neighbors(current_town):
+                new_distance = current_distance + road_distance
+                if new_distance < distances[neighbor]:
+                    distances[neighbor] = new_distance
+                    previous[neighbor] = current_town
+                    insert(heap, (new_distance, neighbor))
+
+        cached = (distances, previous)
+        self._shortest_paths[source] = cached
+        return cached
+
+    def dijkstra(self, source):
+        """Return shortest distances from ``source`` to every town."""
+        distances, _previous = self._dijkstra_data(source)
+        return distances.copy()
+
+    def shortest_path(self, source, target):
+        """Return shortest distance and route; unreachable targets have no route."""
+        distances, previous = self._dijkstra_data(source)
+        if target not in distances:
+            raise ValueError(f"Town not found: {target}")
+        distance = distances[target]
+        if math.isinf(distance):
+            return distance, []
+
+        route = []
+        current = target
+        while current is not None:
+            route.append(current)
+            current = previous[current]
+        route.reverse()
+        return distance, route
+
+
+default_graph = Graph()
+towns = default_graph.towns
+
+
 def add_town(town):
-    global towns
-
-    if not isinstance(town, str) or not town.strip():
-        raise ValueError("Town name must be a non-empty string")
-
-    added = graph.register(town, [])
-
-    if added:
-        towns.append(town)
-
-    return added
+    return default_graph.add_town(town)
 
 
-# 2. Add a road between two towns
 def add_road(a, b, km):
-
-    if not graph.contains(a) or not graph.contains(b):
-        raise ValueError("Both towns must exist in the graph")
-
-    if a == b:
-        raise ValueError("A town cannot have a road to itself")
-
-    if isinstance(km, bool) or not isinstance(km, (int, float)):
-        raise ValueError("Distance must be a number")
-
-    if not math.isfinite(km) or km < 0:
-        raise ValueError("Distance must be a finite non-negative number")
-
-    # Get the current neighbors
-    neighbors_a = graph.get(a)
-    neighbors_b = graph.get(b)
-
-    # Add or update the road in both directions
-    updated_a = False
-
-    for i, (neighbor, distance) in enumerate(neighbors_a):
-        if neighbor == b:
-            neighbors_a[i] = (b, km)
-            updated_a = True
-            break
-
-    if not updated_a:
-        neighbors_a.append((b, km))
-
-    updated_b = False
-
-    for i, (neighbor, distance) in enumerate(neighbors_b):
-        if neighbor == a:
-            neighbors_b[i] = (a, km)
-            updated_b = True
-            break
-
-    if not updated_b:
-        neighbors_b.append((a, km))
-
-    # Save updated adjacency lists
-    graph.put(a, neighbors_a)
-    graph.put(b, neighbors_b)
+    return default_graph.add_road(a, b, km)
 
 
-# 3. Remove a road
 def remove_road(a, b):
-
-    if not graph.contains(a) or not graph.contains(b):
-        raise ValueError("Both towns must exist in the graph")
-
-    neighbors_a = graph.get(a)
-    neighbors_b = graph.get(b)
-
-    # Remove b from a's neighbors
-    new_a = [
-        (neighbor, distance)
-        for neighbor, distance in neighbors_a
-        if neighbor != b
-    ]
-
-    # Remove a from b's neighbors
-    new_b = [
-        (neighbor, distance)
-        for neighbor, distance in neighbors_b
-        if neighbor != a
-    ]
-
-    removed = len(new_a) < len(neighbors_a)
-
-    graph.put(a, new_a)
-    graph.put(b, new_b)
-
-    return removed
+    return default_graph.remove_road(a, b)
 
 
-# 4. Get neighboring towns
 def neighbors(town):
-
-    if not graph.contains(town):
-        raise ValueError(f"Town not found: {town}")
-
-    return list(graph.get(town))
+    return default_graph.neighbors(town)
 
 
-# 5. Remove every town and road
 def clear():
-
-    global graph, towns
-
-    graph = HashTable()
-    towns = []
+    return default_graph.clear()
 
 
-# 6. Load towns and roads from JSON
+def clear_cache():
+    return default_graph.clear_cache()
+
+
 def load_graph(path):
-
-    with open(path, "r", encoding="utf-8") as file:
-        data = json.load(file)
-
-    # Start with an empty graph
-    clear()
-
-    # Add all towns first
-    for town in data["towns"]:
-        add_town(town)
-
-    # Add the roads
-    for road in data["roads"]:
-        add_road(
-            road["from"],
-            road["to"],
-            road["km"]
-        )
-
-    return True
+    return default_graph.load(path)
 
 
-# 7. Dijkstra's shortest path algorithm
 def dijkstra(source):
+    return default_graph.dijkstra(source)
 
-    if not graph.contains(source):
-        raise ValueError(f"Town not found: {source}")
 
-    # Initially, all distances are infinity
-    distances = {}
-
-    for town in towns:
-        distances[town] = float("inf")
-
-    # Distance from source to itself is zero
-    distances[source] = 0
-
-    # Create our teammate's Custom MinHeap
-    heap = create_heap()
-
-    # Insert (distance, town) into the heap
-    insert(heap, (0, source))
-
-    while not is_empty(heap):
-
-        # Get the town with the smallest distance
-        current_distance, current_town = extract_min(heap)
-
-        # Skip outdated heap entries
-        if current_distance != distances[current_town]:
-            continue
-
-        # Visit the current town's neighbors
-        for neighbor, road_distance in neighbors(current_town):
-
-            # Calculate the new possible distance
-            new_distance = current_distance + road_distance
-
-            # Update if we found a shorter route
-            if new_distance < distances[neighbor]:
-
-                distances[neighbor] = new_distance
-
-                # Insert the updated distance into the heap
-                insert(heap, (new_distance, neighbor))
-
-    return distances
+def shortest_path(source, target):
+    return default_graph.shortest_path(source, target)

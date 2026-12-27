@@ -21,6 +21,7 @@ import os
 from hakimlink import data_loader
 from hakimlink.matching import BOOKED, VISITED, WAITING, MatchingEngine, MatchResult
 from hakimlink.models import Doctor, Request
+from hakimlink.structures import graph
 from hakimlink.structures import min_heap
 from hakimlink.structures.hash_table import HashTable
 from hakimlink.structures.linked_list import DoublyLinkedList
@@ -49,6 +50,7 @@ def _outcome_record(result):
     return {
         "doctor": _doctor_ref(result.doctor),
         "distance_km": result.distance_km,
+        "route": result.route,
         "start": result.start,
         "end": result.end,
         "fee_etb": result.fee_etb,
@@ -140,6 +142,7 @@ def _outcome(engine, request, record):
         request=request,
         doctor=_snapshot_doctor(engine, record["doctor"]),
         distance_km=record["distance_km"],
+        route=record.get("route"),
         start=record["start"],
         end=record["end"],
         fee_etb=record["fee_etb"],
@@ -149,13 +152,16 @@ def _outcome(engine, request, record):
     )
 
 
-def engine_from_dict(data, activity_log=None):
+def engine_from_dict(data, activity_log=None, road_graph=None):
     """Rebuild an engine; the town graph must already be loaded."""
     if not isinstance(data, dict) or data.get("version") != FORMAT_VERSION:
         raise ValueError("unsupported or damaged state file")
     if activity_log is None:
         activity_log = DoublyLinkedList(capacity=data.get("activity_capacity", 100))
-    engine = MatchingEngine(min_heap.create_heap(), Trie(), HashTable(), activity_log)
+    engine = MatchingEngine(
+        min_heap.create_heap(), Trie(), HashTable(), activity_log,
+        road_graph=road_graph,
+    )
 
     for record in data["doctors"]:
         doctor = Doctor(
@@ -203,14 +209,15 @@ def engine_from_dict(data, activity_log=None):
 
 
 def load_engine(path=DEFAULT_STATE_PATH, towns_path=SAMPLE_TOWNS, activity_log=None):
-    data_loader.load_towns(towns_path)
+    road_graph = graph.Graph()
+    data_loader.load_towns(towns_path, graph_instance=road_graph)
     with open(path, "r", encoding="utf-8") as f:
         try:
             data = json.load(f)
         except json.JSONDecodeError as exc:
             raise ValueError(f"{path} is not valid JSON: {exc}") from exc
     try:
-        return engine_from_dict(data, activity_log)
+        return engine_from_dict(data, activity_log, road_graph)
     except (KeyError, TypeError) as exc:
         raise ValueError(f"{path} is damaged: missing or wrong field {exc}") from exc
 

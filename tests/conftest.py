@@ -91,13 +91,13 @@ def make_requests():
 
 @pytest.fixture
 def town_graph():
-    """The graph module loaded fresh from data/towns.json.
+    """A fresh graph loaded from data/towns.json.
 
-    graph.py keeps one shared graph, so it is reloaded for every test to
-    undo any roads a previous test added or removed.
+    Each engine and test gets an independent graph instance.
     """
-    graph_module.load_graph(str(TOWNS_FILE))
-    return graph_module
+    road_graph = graph_module.Graph()
+    road_graph.load(str(TOWNS_FILE))
+    return road_graph
 
 
 @pytest.fixture

@@ -222,11 +222,17 @@ def test_request_survives_restart_then_gets_booked_and_rated(user, paths):
     while engine_of(restarted).request_info("REQ-00051")[1] == "waiting":
         status, body = admin.post("/admin/process")
         assert status == 200 and body["message"]
+        if body["request"]["id"] == "REQ-00051":
+            assert body["route"] == body["request"]["route"]
 
     patient = Api(restarted)
     patient.login(*PATIENT)
     mine = patient.get("/requests/mine")[1]["requests"][0]
     assert mine["status"] == "booked" and mine["doctor"]["name"] and mine["fee_etb"] > 0
+    assert mine["route"][0] == "Adama"
+    assert mine["route"][-1] == mine["doctor"]["town"]
+    saved = saved_request(paths, "REQ-00051")
+    assert saved["outcome"]["route"] == mine["route"]
     assert patient.post("/requests/REQ-00051/rate", {"stars": "5"})[0] == 409   # not visited yet
     engine_of(restarted).mark_visited("REQ-00051")
     status, body = patient.post("/requests/REQ-00051/rate", {"stars": "5"})

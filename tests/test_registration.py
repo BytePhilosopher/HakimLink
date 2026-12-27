@@ -21,7 +21,8 @@ def signup(store, username, license_number, submitted):
 
 @pytest.fixture
 def setup(town_graph):
-    engine = MatchingEngine(min_heap.create_heap(), Trie(), HashTable())
+    engine = MatchingEngine(min_heap.create_heap(), Trie(), HashTable(),
+                            road_graph=town_graph)
     store = AccountStore()
     signup(store, "drlate", "MOH-2020-00002", "2026-12-22T10:00:00")
     signup(store, "drearly", "MOH-2020-00001", "2026-12-21T10:00:00")
