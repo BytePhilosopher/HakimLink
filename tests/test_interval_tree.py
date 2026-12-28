@@ -310,6 +310,16 @@ def test_next_free_slot_invalid_duration():
         tree.next_free_slot(9, -1)
 
 
+def test_next_free_slot_walk_finds_first_gap_in_one_pass():
+    tree = build([(9, 11), (10, 12), (12, 15), (18, 19)])
+    assert tree.next_free_slot(9, 3) == 15
+
+
+def test_next_free_slot_nested_long_booking():
+    tree = build([(9, 20), (10, 11), (12, 13)])
+    assert tree.next_free_slot(9, 1) == 20
+
+
 # ---------------- cancellation and rebooking ----------------
 
 def test_cancel_middle_booking_then_rebook_overlapping_slot():

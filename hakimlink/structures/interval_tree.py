@@ -14,6 +14,8 @@ Idea:
 
 
 class Node:
+    __slots__ = ("start", "end", "max_end", "height", "left", "right")
+
     def __init__(self, start, end):
         self.start = start
         self.end = end
@@ -196,20 +198,66 @@ class IntervalTree:
             self._collect(node.right, start, end, found)
 
     # ---------- next free slot ----------
+    def _latest_overlapping_end(self, start, end):
+        """Return the latest end among intervals overlapping [start, end)."""
+        latest = start
+        stack = [self.root] if self.root is not None else []
+
+        while stack:
+            node = stack.pop()
+            if node.start >= end:
+                if node.left is not None:
+                    stack.append(node.left)
+                continue
+
+            if node.end > start and node.start < end:
+                if node.end > latest:
+                    latest = node.end
+
+            if node.left is not None and node.left.max_end > start:
+                stack.append(node.left)
+            if node.start < end and node.right is not None:
+                stack.append(node.right)
+
+        return latest
+
     def next_free_slot(self, after, duration):
         """Earliest time t >= after where [t, t + duration) is free.
 
-        Try t = after. If it conflicts, move t to the latest end among
-        the conflicts and try again. t only moves forward, so it stops.
+        Find the latest initial conflict, then walk successors in start-time
+        order once. Move t forward over each conflict, or return immediately
+        when the current interval starts far enough away to leave a complete gap.
         """
         if duration <= 0:
             raise ValueError("duration must be positive")
-        t = after
-        while True:
-            conflicts = self.all_overlaps(t, t + duration)
-            if not conflicts:
+
+        t = self._latest_overlapping_end(after, after + duration)
+        # A BST lower-bound search avoids walking intervals entirely before after.
+        node = self.root
+        stack = []
+        while node is not None:
+            if node.start >= after:
+                stack.append(node)
+                node = node.left
+            else:
+                node = node.right
+
+        while stack:
+            node = stack.pop()
+
+            if node.end <= t:
+                node = node.right
+            elif node.start >= t + duration:
                 return t
-            t = max(end for _, end in conflicts)
+            else:
+                t = max(t, node.end)
+                node = node.right
+
+            while node is not None:
+                stack.append(node)
+                node = node.left
+
+        return t
 
     # ---------- list everything (sorted) ----------
     def in_order(self):
