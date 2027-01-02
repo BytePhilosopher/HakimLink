@@ -30,7 +30,6 @@ from hakimlink.auth import (
 )
 from hakimlink.matching import MatchingEngine
 from hakimlink.models import Request
-from hakimlink.structures import graph as town_graph
 from hakimlink.structures.linked_list import DoublyLinkedList
 from hakimlink.validation import (
     PASSWORD_RULES, PHONE_RULES, TIME_RULES, USERNAME_RULES,
@@ -122,8 +121,8 @@ def build_default_engine(
     )
 
 
-def _towns():
-    return list(town_graph.towns)
+def _towns(road_graph):
+    return list(road_graph.towns)
 
 
 # ---------------------------------------------------------------- prompts
@@ -231,17 +230,17 @@ def _doctor_line(doctor, distance=None):
             f"{_rating_text(doctor)}{flag}")
 
 
-def _distances_from(town):
+def _distances_from(town, road_graph):
     if not town:
         return {}
     try:
-        return town_graph.dijkstra(town)
+        return road_graph.dijkstra(town)
     except ValueError:
         return {}
 
 
 def _print_profile(engine, doctor, from_town=None):
-    distance = _distances_from(from_town).get(doctor.town)
+    distance = _distances_from(from_town, engine.graph).get(doctor.town)
     print()
     print(f"{doctor.name}  ({doctor.license_number})")
     print(f"  Specialty:  {doctor.specialty}")
@@ -336,8 +335,8 @@ def _end_time_parser(start):
     return parse
 
 
-def _ask_town(prompt, default=None):
-    towns = _towns()
+def _ask_town(prompt, road_graph, default=None):
+    towns = _towns(road_graph)
     if default:
         prompt = f"{prompt} [Enter = {default}]: "
         return _choose(prompt, towns, "town", default=default)
@@ -362,7 +361,7 @@ def _login(accounts):
     return None
 
 
-def _signup(accounts):
+def _signup(accounts, road_graph):
     """Create a patient, clinic or health-center account and return it."""
     print("\nCreate an account (type 'cancel' at any question to go back).")
     print(f"  Username: {USERNAME_RULES}.")
@@ -381,7 +380,7 @@ def _signup(accounts):
         name = _ask("Your full name: ", parse_person_name)
     else:
         name = _ask(f"{ROLE_LABELS[role]} name: ", parse_organization_name)
-    town = _ask_town("Your town (number or name)")
+    town = _ask_town("Your town (number or name)", road_graph=road_graph)
     phone = _ask(f"Phone number ({PHONE_RULES}): ", parse_phone)
     password = _ask_new_password(username)
     account = accounts.create(username, password, role, name=name, town=town, phone=phone)
@@ -412,12 +411,14 @@ def _find_doctor(session):
         _print_options([f"{name} ({count})" for name, count in specialties.items()], columns=2)
         specialty = _ask("Specialty (number or name): ",
                          lambda answer: pick(answer, names, "specialty"))
-        town = session.home_town or _ask_town("Search from which town")
+        town = session.home_town or _ask_town(
+            "Search from which town", road_graph=engine.graph
+        )
         found = engine.doctors_near(specialty, town)
         title = f"{specialty} doctors nearest to {town}"
     else:
         text = _ask("Doctor name or part of it (e.g. abebe): ", parse_search_text)
-        distances = _distances_from(session.home_town)
+        distances = _distances_from(session.home_town, engine.graph)
         found = [(distances.get(d.town), d) for d in engine.search_doctors(text)]
         title = f"Doctors matching '{text}'"
 
@@ -451,7 +452,11 @@ def _request_doctor(session):
     _print_options([f"{name} ({count})" for name, count in specialties.items()], columns=2)
     specialty = _ask("Specialty (number or name): ", lambda answer: pick(answer, names, "specialty"))
 
-    town = _ask_town("Where do you need the doctor? (number or name)", default=session.home_town)
+    town = _ask_town(
+        "Where do you need the doctor? (number or name)",
+        default=session.home_town,
+        road_graph=engine.graph,
+    )
 
     print("How urgent is it?")
     for number, (label, meaning) in enumerate(URGENCY, start=1):
@@ -585,7 +590,10 @@ def _my_account(session):
                                          _ask_new_password(account.username))
                 print("Password changed.")
             elif choice == "2":
-                account.town = _ask_town("New town (number or name)", default=account.town)
+                account.town = _ask_town(
+                    "New town (number or name)", default=account.town,
+                    road_graph=session.engine.graph,
+                )
                 accounts.save()
                 print(f"Town changed to {account.town}.")
             else:
@@ -687,7 +695,9 @@ def _update_doctor(session):
         "name": _ask(f"Name [Enter = {doctor.name}]: ", parse_doctor_name, default=doctor.name),
         "specialty": _ask_specialty(engine, default=doctor.specialty),
     }
-    answers["town"] = _ask_town("Town", default=doctor.town)
+    answers["town"] = _ask_town(
+        "Town", default=doctor.town, road_graph=engine.graph
+    )
     print("Languages:")
     answers["languages"] = _ask_languages(doctor.languages or ["Amharic"])
     answers["rate"] = _ask(f"Hourly rate in ETB [Enter = {doctor.rate:g}]: ",
@@ -726,6 +736,8 @@ def _process_next(session):
         print(f"  BOOKED {doctor.name} ({doctor.license_number}) in {doctor.town} "
               f"({result.distance_km:g} km) | {_slot(result.start, result.end)} | "
               f"{result.fee_etb:g} ETB")
+        if result.route:
+            print(f"  Route: {' -> '.join(result.route)}")
     else:
         print(f"  NOT MATCHED: {result.reason}")
         if result.alternative_slot is not None and result.suggested_doctor is not None:
@@ -862,7 +874,10 @@ def run_cli(engine=None, activity_log=None, accounts=None):
                 print("Goodbye!")
                 return
             try:
-                account = _login(accounts) if choice == "1" else _signup(accounts)
+                account = (
+                    _login(accounts) if choice == "1"
+                    else _signup(accounts, engine.graph)
+                )
             except ActionCancelled:
                 print("Cancelled.")
                 continue

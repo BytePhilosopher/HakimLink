@@ -42,7 +42,6 @@ from hakimlink.auth import (
     AccountStore,
 )
 from hakimlink.models import Request
-from hakimlink.structures import graph as town_graph
 from hakimlink.validation import (
     LICENSE_RULES, PASSWORD_RULES, PHONE_RULES, TIME_RULES, USERNAME_RULES,
     check_duration, clean, format_time, parse_doctor_name, parse_license,
@@ -303,6 +302,7 @@ def visit_json(accounts, entry):
             "phone": patient.phone if patient and status != matching.CANCELLED else None,
         },
         "distance_km": _km(outcome.distance_km), "fee_etb": outcome.fee_etb,
+        "route": list(outcome.route) if outcome.route else None,
     }
 
 
@@ -333,6 +333,7 @@ def request_json(engine, accounts, req, status, outcome):
     if outcome is not None:
         data["doctor"] = doctor_json(outcome.doctor) if outcome.doctor else None
         data["distance_km"] = _km(outcome.distance_km)
+        data["route"] = list(outcome.route) if outcome.route else None
         data["fee_etb"] = outcome.fee_etb
         data["reason"] = outcome.reason
         if outcome.alternative_slot is not None and outcome.suggested_doctor is not None:
@@ -501,7 +502,7 @@ def create_app(engine=None, accounts=None, state_path=storage.DEFAULT_STATE_PATH
         return decorate
 
     def towns():
-        return list(town_graph.towns)
+        return list(g.engine.graph.towns)
 
     def find_doctor_or_404(license_number):
         doctor = g.engine.find_doctor(license_number.upper())
@@ -511,7 +512,7 @@ def create_app(engine=None, accounts=None, state_path=storage.DEFAULT_STATE_PATH
 
     def distances_from(town):
         try:
-            return town_graph.dijkstra(town) if town else {}
+            return g.engine.graph.dijkstra(town) if town else {}
         except ValueError:
             return {}
 
@@ -980,7 +981,7 @@ def create_app(engine=None, accounts=None, state_path=storage.DEFAULT_STATE_PATH
             if result.alternative_slot is not None and result.suggested_doctor is not None:
                 message += (f" Suggested: {result.suggested_doctor.name} from "
                             f"{format_time(result.alternative_slot)}.")
-        return {"matched": result.matched, "message": message,
+        return {"matched": result.matched, "message": message, "route": result.route,
                 "request": req_json(g.engine.request_info(rid))}
 
     @app.post("/api/admin/process-all")

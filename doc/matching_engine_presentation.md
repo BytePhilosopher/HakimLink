@@ -13,14 +13,17 @@ activity list. For one queued service request it:
 1. Extracts the minimum-priority heap item, which contains
    `(urgency, arrival_time, request_id, sequence, request)`.
 2. Uses the specialty trie to find candidate license numbers.
-3. Uses the shared graph module's Dijkstra result to get road distances.
-4. Looks up each profile in the hash table and excludes missing, unverified,
-   and unreachable doctors.
-5. Sorts candidates by distance ascending, rating descending, then license.
-6. Checks each candidate's interval tree in that order and books the first
-   available doctor.
-7. Logs a confirmed booking. If every candidate is busy, it returns a free
-   slot suggestion for the nearest candidate without making a booking.
+3. Uses its own `Graph` instance to get distances (cached by source) and the
+   predecessor map needed to reconstruct a route.
+4. Looks up candidates in a Hash Table indexed by normalized
+   `(specialty, town)`, excluding unverified and unreachable doctors.
+5. Visits town groups in distance order; within an equal-distance tier it
+   ranks free doctors by rating descending, then license ascending. It stops
+   after the nearest tier with a free doctor instead of sorting all candidates.
+6. Checks schedules and books the first doctor selected by that ordering.
+7. Returns the shortest route and logs a confirmed booking. If every
+   candidate is busy, it returns a free-slot suggestion for the nearest
+   verified candidate without making a booking.
 
 If the heap is empty, `process_next_request()` returns `None`. Other outcomes
 are represented by `MatchResult`; `matched` is true only for a confirmed
@@ -31,24 +34,30 @@ booking.
 The implementation follows the current team `main` APIs:
 
 ```python
-from hakimlink.structures import graph, min_heap
+from hakimlink.structures.graph import Graph
+from hakimlink.structures import min_heap
 
+road_graph = Graph()
+road_graph.load("data/towns.json")
 priority = min_heap.request_priority(req.urgency, req.arrival_time, req.request_id)
 min_heap.insert(heap, (*priority, req))
 request = min_heap.extract_min(heap)[-1]      # entry ends with the Request
 licenses = specialty_trie.search_exact(req.specialty)
 doctor = doctor_table.get(license_number)  # None if absent
-distances = graph.dijkstra(req.town)       # unreachable town -> float("inf")
+distances = road_graph.dijkstra(req.town)  # unreachable town -> float("inf")
+km, route = road_graph.shortest_path(req.town, doctor.town)
 busy = doctor.schedule.overlaps(req.start, req.end)
 doctor.schedule.insert(req.start, req.end)
 slot = doctor.schedule.next_free_slot(req.start, req.end - req.start)
 activity_log.add_head(event)
 ```
 
-The graph is a shared module, not an injected graph object. All appointment
-times are numbers of hours, so the fee is `rate * (end - start)`. The
-interval tree uses half-open intervals `[start, end)`: a booking from 14 to 15
-does not conflict with one from 15 to 16.
+Each engine owns its graph, so independently loaded applications and tests
+cannot mutate another engine's roads. Road changes clear the source-distance
+cache. All appointment times are numbers of hours, so the fee is
+`rate * (end - start)`. The interval tree uses half-open intervals
+`[start, end)`: a booking from 14 to 15 does not conflict with one from 15 to
+16.
 
 ## Reading the code
 
@@ -73,11 +82,12 @@ last position after extraction.
 ### `MatchingEngine.process_next_request`
 
 This method extracts exactly one request and coordinates all subsequent
-lookups. It sorts a candidate tuple `(distance, -rating, license, doctor)`;
-the negative rating makes a higher rating sort earlier. It checks schedules
-in rank order and mutates only the first free schedule. On success it creates
-a result and adds one event to the shared activity log. On an all-busy result,
-it calls `next_free_slot(start, duration)` and leaves every schedule unchanged.
+lookups. It walks the cached distance tiers, considers all towns at the same
+distance together, and checks schedules in rating/license order. It mutates
+only the first free schedule. On success it reconstructs the route, creates a
+result and adds one event to the activity log. On an all-busy result, it calls
+`next_free_slot(start, duration)` for the nearest candidate and leaves every
+schedule unchanged.
 
 ### `MatchingEngine.rate_doctor`
 
@@ -88,11 +98,13 @@ license, and delegates rating validation and averaging to `Doctor.add_rating`.
 
 An Emergency request asks for Pediatrics in Bishoftu from hour 14 to hour 15.
 The heap gives it priority over Urgent and Routine requests. The trie returns
-pediatrician license numbers. Dijkstra calculates road distances from
-Bishoftu. The hash table supplies profiles. The engine removes unverified or
-unreachable candidates, then sorts the rest. If the nearest doctor is booked,
-the engine tries the next doctor. If all schedules conflict, the nearest
-doctor's interval tree might suggest hour 15; the request is still unbooked.
+pediatrician license numbers. Dijkstra calculates and caches road distances
+from Bishoftu. The engine visits town groups in distance order and checks all
+towns in a tie tier before selecting by rating and license. If the nearest
+doctor is booked, it tries the next doctor; the first free doctor is booked
+with the route shown, for example Bishoftu → Addis Ababa → Adama. If every
+schedule conflicts, the nearest doctor's interval tree might suggest hour 15;
+the request is still unbooked.
 
 ## Complexity
 
@@ -100,16 +112,17 @@ Let `R` be pending requests, `c` specialty candidates, `m` specialty length,
 `V` towns, `E` roads, and `B` bookings in a doctor's schedule.
 
 - Heap extraction: `O(log R)`.
-- Trie exact lookup: `O(m)` plus returning the matching licenses.
-- Hash table profile lookups: `O(c)` average total.
-- Dijkstra: `O((V + E) log V)` with the project's adjacency list and heap.
-- Candidate ranking: `O(c log c)`.
-- Schedule checks: up to `O(c log B)` under the interval tree's expected
-  overlap-check bound; successful insertion is `O(log B)`.
+- Trie exact lookup: `O(m + c)` including returned license numbers.
+- Cold Dijkstra: `O((V + E) log V)`; a cached lookup copies the `V` distances
+  in `O(V)`.
+- Distance-tier ordering: `O(V log V)`.
+- Schedule checks: `O(q log B)` where `q` schedules are checked before booking;
+  worst case `q = c`. Route reconstruction costs `O(l)` for route length `l`.
 
 The combined expected bound is
-`O(log R + m + c + (V + E) log V + c log c + c log B)`. The engine's own
-ranking costs `O(c log c)`; other costs depend on the team's data structures.
+`O(log R + m + c + (V + E) log V + V log V + q log B + l)` on a cold source;
+cached graph lookup is `O(V)` instead of Dijkstra. The per-town doctor index
+uses `O(n)` extra references; the graph cache uses up to `O(V^2)` space.
 
 ## Suggested 8–10 minute presentation
 
@@ -125,9 +138,9 @@ team APIs, not local reimplementations.
 tuple, ranking key, when schedule insertion occurs, and why a suggestion is
 not a booking.
 
-**5:30–7:00 — Live tests/demo.** Run the matching tests. Demonstrate emergency
-ordering, a nearest busy doctor followed by a free doctor, and the all-busy
-slot suggestion.
+**5:30–7:00 — Live tests/demo.** Demonstrate emergency ordering, a nearest
+busy doctor followed by a free doctor, the printed shortest route, and the
+all-busy slot suggestion.
 
 **7:00–8:30 — Correctness and complexity.** Explain filtering, deterministic
 tie-breaking, half-open intervals, and the complexity assumptions above.
@@ -135,8 +148,8 @@ tie-breaking, half-open intervals, and the complexity assumptions above.
 **8:30–9:30 — Progress.** Report what is implemented, actual test results, and
 remaining work. The CLI builds everything with `MatchingEngine.from_files(...)`
 and every menu option calls the engine. Show the per-step benchmark (B7 in
-`benchmarks/results.md`): with many doctors the hash lookups of all c
-candidates dominate, not Dijkstra.
+`doc/solomon_phase4_report.md`): at large candidate counts the per-town index
+avoids looking up and sorting every doctor.
 
 ## Questions to prepare for
 
@@ -169,7 +182,7 @@ empty-heap condition and returns `None`.
 - Implemented the `Doctor` and `Request` models, including numeric-hour request
   validation, a per-doctor interval tree, and average-rating updates.
 - Implemented heap-based request submission and matching through the real
-  trie, hash table, graph module, interval tree, and activity log APIs.
+  trie, hash table, engine-owned `Graph`, interval tree, and activity log APIs.
 - Added matching tests for empty queue, urgency ordering, specialty misses,
   unreachable doctors, busy nearest doctor, ranking ties, all-busy suggestions,
   fee calculation, logging, and ratings.
@@ -182,7 +195,8 @@ empty-heap condition and returns `None`.
   specialty prefix, through a second trie of names), `update_doctor` (re-indexes
   both tries), `pending_requests`, `doctor_schedule`, `next_free_slot` and
   `next_arrival_time` for the CLI; heap entries made tie-safe.
-- `benchmarks/bench_matching.py`: cost of one request for 100 to 10,000
-  doctors, split into the six steps.
+- `benchmarks/bench_matching.py`: compares pre-change candidate sorting with
+  the indexed early-stop path for 100 to 10,000 doctors; updated measurements
+  are in `doc/solomon_phase4_report.md`.
 - `python -m pytest -q`: **all tests pass** (whole project, including end-to-end
   matching runs in `tests/test_integration.py`).

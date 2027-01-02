@@ -64,8 +64,8 @@ def load_doctors(filepath, registry=None):
     return registry
 
 
-def load_towns(filepath):
-    """Validate towns/roads JSON ({"towns": [...], "roads": [...]}) and load via graph.load_graph."""
+def load_towns(filepath, graph_instance=None):
+    """Validate towns/roads JSON and load it into the given or default graph."""
     data = _load_json(filepath)
     if not isinstance(data, dict):
         raise ValueError("Towns JSON must be an object with 'towns' and 'roads'")
@@ -89,6 +89,8 @@ def load_towns(filepath):
         if not _is_number(km) or km <= 0:
             raise ValueError(f"{label}: 'km' must be > 0")
 
+    if graph_instance is not None:
+        return graph_instance.load(filepath)
     return load_graph(filepath)
 
 

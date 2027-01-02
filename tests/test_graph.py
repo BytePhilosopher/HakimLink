@@ -11,17 +11,14 @@ from pathlib import Path
 import pytest
 
 from hakimlink.structures import graph
-from hakimlink.structures.hash_table import HashTable
 
 TOWNS_FILE = Path(__file__).resolve().parent.parent / "data" / "towns.json"
 INF = float("inf")
 
 
 @pytest.fixture(autouse=True)
-def fresh_graph(monkeypatch):
-    """The graph module keeps its state in globals; give each test a clean one."""
-    monkeypatch.setattr(graph, "graph", HashTable())
-    monkeypatch.setattr(graph, "towns", [])
+def fresh_graph():
+    graph.default_graph.clear()
 
 
 def build(towns, roads):
@@ -250,3 +247,41 @@ def test_load_graph_rejects_road_to_unknown_town(tmp_path):
 def test_load_graph_missing_file_raises(tmp_path):
     with pytest.raises(FileNotFoundError):
         graph.load_graph(tmp_path / "nope.json")
+
+
+def test_graph_instances_are_isolated():
+    first = graph.Graph()
+    second = graph.Graph()
+    first.add_town("A")
+
+    assert first.towns == ["A"]
+    assert second.towns == []
+
+
+def test_shortest_path_reconstructs_real_route_and_cache_invalidates():
+    road_graph = graph.Graph()
+    road_graph.load(TOWNS_FILE)
+
+    distance, route = road_graph.shortest_path("Bishoftu", "Adama")
+    assert distance == 144
+    assert route == ["Bishoftu", "Addis Ababa", "Adama"]
+
+    road_graph.add_road("Bishoftu", "Adama", 3)
+    assert road_graph.shortest_path("Bishoftu", "Adama") == (
+        3,
+        ["Bishoftu", "Adama"],
+    )
+
+    assert road_graph.remove_road("Bishoftu", "Adama") is True
+    assert road_graph.shortest_path("Bishoftu", "Adama") == (
+        144,
+        ["Bishoftu", "Addis Ababa", "Adama"],
+    )
+
+
+def test_shortest_path_unreachable_town_returns_infinity_and_empty_route():
+    road_graph = graph.Graph()
+    road_graph.add_town("A")
+    road_graph.add_town("Island")
+
+    assert road_graph.shortest_path("A", "Island") == (INF, [])

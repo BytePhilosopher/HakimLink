@@ -1,6 +1,5 @@
 
 import json
-import math
 import statistics
 import tempfile
 import time
@@ -86,11 +85,12 @@ def run(sizes, repeats):
 
             source = graph_module.towns[0]
 
+            def run_uncached():
+                graph_module.default_graph.clear_cache()
+                return graph_module.dijkstra(source)
+
             # Measure the real heap-based Dijkstra.
-            ours_ms = measure(
-                lambda: graph_module.dijkstra(source),
-                repeats
-            )
+            ours_ms = measure(run_uncached, repeats)
 
             # Measure naive Dijkstra.
             naive_ms = measure(

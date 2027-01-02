@@ -1,13 +1,18 @@
 """Matching tests using the real heap, trie, hash table, graph and schedules."""
 
+from pathlib import Path
+
 import pytest
 
 from hakimlink.matching import MatchingEngine
 from hakimlink.models import Doctor, Request
+from hakimlink.structures import graph as graph_module
 from hakimlink.structures.hash_table import HashTable
 from hakimlink.structures.interval_tree import IntervalTree
 from hakimlink.structures import min_heap
 from hakimlink.structures.trie import Trie
+
+TOWNS_FILE = Path(__file__).resolve().parent.parent / "data" / "towns.json"
 
 
 def make_request(request_id="REQ-1", urgency=0, town="Bishoftu",
@@ -41,14 +46,17 @@ def make_doctor(license_number, town, *, rating=0, verified=True,
     )
 
 
-def make_engine(requests, doctors, activity_log=None):
+def make_engine(requests, doctors, activity_log=None, road_graph=None):
+    if road_graph is None:
+        road_graph = graph_module.Graph()
+        road_graph.load(TOWNS_FILE)
     heap = min_heap.create_heap()
     trie = Trie()
     table = HashTable()
     for doctor in doctors:
         assert table.register(doctor.license_number, doctor)
         trie.insert(doctor.specialty, doctor.license_number)
-    engine = MatchingEngine(heap, trie, table, activity_log)
+    engine = MatchingEngine(heap, trie, table, activity_log, road_graph=road_graph)
     for request in requests:
         engine.submit_request(request)
     return engine, heap, table
@@ -100,7 +108,39 @@ def test_nearest_busy_doctor_is_skipped_and_next_is_booked(town_graph):
 
     assert result.doctor is next_nearest
     assert result.distance_km == 52
+    assert result.route == ["Bishoftu", "Addis Ababa"]
     assert next_nearest.schedule.in_order() == [(14, 15)]
+
+
+def test_matching_does_not_check_farther_tier_after_a_free_nearest_doctor(town_graph):
+    nearest = make_doctor("MOH-1", "Bishoftu")
+    farther = make_doctor("MOH-2", "Adama", rating=5.0)
+
+    def should_not_check_schedule(*_args):
+        raise AssertionError("matching should stop at the nearest free distance tier")
+
+    farther.schedule.overlaps = should_not_check_schedule
+    engine, _, _ = make_engine([make_request()], [nearest, farther])
+
+    assert engine.process_next_request().doctor is nearest
+
+
+def test_matching_uses_its_own_graph_and_returns_shortest_route(town_graph):
+    road_graph = graph_module.Graph()
+    road_graph.add_town("Home")
+    road_graph.add_town("Clinic")
+    road_graph.add_road("Home", "Clinic", 7)
+    doctor = make_doctor("MOH-1", "Clinic")
+    engine, _, _ = make_engine(
+        [make_request(town="Home")], [doctor], road_graph=road_graph
+    )
+
+    result = engine.process_next_request()
+
+    assert result.distance_km == 7
+    assert result.route == ["Home", "Clinic"]
+    with pytest.raises(ValueError, match="Home"):
+        town_graph.dijkstra("Home")
 
 
 def test_ranking_uses_distance_then_rating_then_license(town_graph):
@@ -235,7 +275,9 @@ def make_named_engine():
     doctors[1].name = "Dr. Abebe Kebede"
     doctors[2].name = "Dr. Selam Tesfaye"        # same name, different doctor
     heap, trie, table = min_heap.create_heap(), Trie(), HashTable()
-    engine = MatchingEngine(heap, trie, table)
+    road_graph = graph_module.Graph()
+    road_graph.load(TOWNS_FILE)
+    engine = MatchingEngine(heap, trie, table, road_graph=road_graph)
     for doctor in doctors:
         assert engine.register_doctor(doctor)
     return engine, doctors
@@ -270,16 +312,23 @@ def test_find_doctor_and_doctor_schedule():
         engine.doctor_schedule("missing")
 
 
-def test_update_doctor_reindexes_name_and_specialty():
+def test_update_doctor_reindexes_name_specialty_and_matching_group(town_graph):
     engine, (selam, _, selam2) = make_named_engine()
 
-    engine.update_doctor("MOH-1", name="Dr. Selam Girma", specialty="Neurology", rate=900)
+    engine.update_doctor(
+        "MOH-1", name="Dr. Selam Girma", specialty="Neurology",
+        town="Adama", rate=900,
+    )
 
     assert (selam.name, selam.specialty, selam.rate) == ("Dr. Selam Girma", "Neurology", 900)
     assert engine.search_doctors("Dr. Selam T") == [selam2]   # the other Selam is untouched
     assert engine.search_doctors("Dr. Selam G") == [selam]
     assert engine.specialty_trie.search_exact("Pediatrics") == {"MOH-3"}
     assert engine.specialty_trie.search_exact("Neurology") == {"MOH-1"}
+    engine.submit_request(make_request("updated-profile", specialty="Neurology"))
+    result = engine.process_next_request()
+    assert result.doctor is selam
+    assert result.distance_km > 0
 
 
 def test_update_doctor_rejects_bad_input_without_changing_anything():
@@ -293,6 +342,19 @@ def test_update_doctor_rejects_bad_input_without_changing_anything():
         engine.update_doctor("MOH-1", name="Dr. New", rate=-5)
     assert selam.name == "Dr. Selam Tesfaye"
     assert engine.search_doctors("Dr. New") == []
+
+
+def test_rating_reorders_specialty_town_index_and_invalid_rating_keeps_it(town_graph):
+    first = make_doctor("MOH-1", "Bishoftu", rating=2.0)
+    second = make_doctor("MOH-2", "Bishoftu", rating=3.0)
+    engine, _, _ = make_engine([], [first, second])
+
+    with pytest.raises(ValueError):
+        engine.rate_doctor("MOH-1", 7)
+    assert engine.rate_doctor("MOH-1", 5) == 3.5
+    engine.submit_request(make_request())
+
+    assert engine.process_next_request().doctor is first
 
 
 def test_pending_requests_in_priority_order_without_emptying_queue():

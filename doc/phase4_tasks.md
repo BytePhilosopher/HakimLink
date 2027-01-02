@@ -41,9 +41,9 @@ Each owner does three things:
 
 ### Solomon Tsega: matching engine
 **Code**
-- [ ] Update every `graph.*` call in `matching.py` (and in `storage.py` if it has any) to the new `Graph` class once Lawgaw's PR is merged (G3).
-- [ ] **Improvement (G7):** stop early in `_match`. Visit candidates in distance order and book the first free one, instead of sorting all c of them. Optionally group doctors by (specialty, town) in a Hash Table. Re-run B7, show the sort/lookup columns before and after, and update the cost formula.
-- [ ] Show the route from Lawgaw's `shortest_path` in the booking result (CLI line and API field).
+- [x] Update every `graph.*` call in `matching.py` (and in `storage.py` if it has any) to the new `Graph` class once Lawgaw's PR is merged (G3).
+- [x] **Improvement (G7):** stop early in `_match`. Visit candidates in distance order and book the first free one, instead of sorting all c of them. Optionally group doctors by (specialty, town) in a Hash Table. Re-run B7, show the sort/lookup columns before and after, and update the cost formula.
+- [x] Show the route from Lawgaw's `shortest_path` in the booking result (CLI line and API field).
 
 **Report:** §1 overview and §4.7 matching, re-synced (G1).
 **Presentation:** problem and solution overview; explain the matching flow during the demo.

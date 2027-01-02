@@ -38,6 +38,7 @@ def engine(sample_doctors, town_graph, activity_log):
         specialty_trie=Trie(),
         doctor_table=HashTable(),
         activity_log=activity_log,
+        road_graph=town_graph,
     )
     for d in sample_doctors:
         assert engine.register_doctor(Doctor(
@@ -385,6 +386,7 @@ def test_admin_queue_process_profile_cancel_accounts(run, engine):
     assert "R1  Pediatrics in Bishoftu, 14:00–15:00, Emergency | Abebe Kebede (abebe, Patient)" in out
     assert "R2  Pediatrics in Bishoftu, 09:00–10:00, Routine | Clinic (sample data)" in out
     assert "BOOKED Dr. Dawit Bekele (MOH-2015-00231) in Bishoftu (0 km) | 14:00–15:00 | 500 ETB" in out
+    assert "Route: Bishoftu" in out
     assert "The request queue is empty." in out
     assert "Booked:     09:00–10:00, 14:00–15:00" in out
     assert "type a number from 1 to 2." in out

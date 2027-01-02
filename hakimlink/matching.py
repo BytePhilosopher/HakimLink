@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import time
 from dataclasses import dataclass
 from math import inf
 from typing import List, Optional
@@ -36,6 +37,7 @@ class MatchResult:
     request: Request
     doctor: Optional[Doctor] = None
     distance_km: Optional[float] = None
+    route: Optional[List[str]] = None
     start: Optional[float] = None
     end: Optional[float] = None
     fee_etb: Optional[float] = None
@@ -54,14 +56,21 @@ class MatchingEngine:
     UPDATABLE_FIELDS = ("name", "specialty", "town", "rate", "languages", "verified")
 
     def __init__(self, request_heap: list, specialty_trie, doctor_table,
-                 activity_log=None, name_trie=None) -> None:
+                 activity_log=None, name_trie=None, road_graph=None) -> None:
         self.request_heap = request_heap
         self.specialty_trie = specialty_trie
         self.doctor_table = doctor_table
         self.activity_log = activity_log
+        self.graph = road_graph if road_graph is not None else graph.Graph()
         # Doctors' names, for prefix search ("Dr. Sel..."). The specialty trie
         # serves both prefix search and the exact lookup used by matching.
         self.name_trie = name_trie if name_trie is not None else Trie()
+        # Group profiles by the two fields used to find candidates. This lets
+        # _match walk reachable towns by road distance instead of sorting all
+        # matching doctors on every request.
+        self._doctors_by_specialty_town = HashTable()
+        for _, doctor in self.doctor_table.items():
+            self._index_doctor(doctor)
         # Insertion counter: the last tie-breaker in a heap entry, so two
         # requests with the same priority never compare the Request objects.
         self._sequence = 0
@@ -84,15 +93,19 @@ class MatchingEngine:
         """Build an engine from the JSON data files.
 
         The files are validated by ``data_loader`` first; the town graph is
-        loaded into the shared ``graph`` module. Doctors become ``Doctor``
+        loaded into an engine-specific ``Graph`` instance. Doctors become ``Doctor``
         objects in a fresh HashTable and specialty Trie, and every request in
         ``requests_path`` (if given) is queued.
         """
-        data_loader.load_towns(towns_path)
+        road_graph = graph.Graph()
+        data_loader.load_towns(towns_path, graph_instance=road_graph)
         data_loader.load_doctors(doctors_path)          # validation only
         requests = data_loader.load_requests(requests_path) if requests_path else []
 
-        engine = cls(min_heap.create_heap(), Trie(), HashTable(), activity_log)
+        engine = cls(
+            min_heap.create_heap(), Trie(), HashTable(), activity_log,
+            road_graph=road_graph,
+        )
         with open(doctors_path, "r", encoding="utf-8") as f:
             for record in json.load(f):
                 engine.register_doctor(Doctor.from_record(record))
@@ -112,8 +125,38 @@ class MatchingEngine:
         self.specialty_trie.insert(doctor.specialty, doctor.license_number)
         for key in self._name_keys(doctor.name):
             self.name_trie.insert(key, doctor.license_number)
+        self._index_doctor(doctor)
         self._changed()
         return True
+
+    @staticmethod
+    def _specialty_town_key(specialty: str, town: str) -> tuple:
+        return specialty.casefold(), town.casefold()
+
+    def _index_doctor(self, doctor: Doctor) -> None:
+        key = self._specialty_town_key(doctor.specialty, doctor.town)
+        group = self._doctors_by_specialty_town.get(key)
+        if group is None:
+            group = []
+            self._doctors_by_specialty_town.put(key, group)
+        if any(item.license_number == doctor.license_number for item in group):
+            return
+        rank = (-doctor.rating, doctor.license_number)
+        insert_at = 0
+        while insert_at < len(group) and (
+                -group[insert_at].rating, group[insert_at].license_number) < rank:
+            insert_at += 1
+        group.insert(insert_at, doctor)
+
+    def _unindex_doctor(self, doctor: Doctor) -> None:
+        key = self._specialty_town_key(doctor.specialty, doctor.town)
+        group = self._doctors_by_specialty_town.get(key)
+        if group is None:
+            return
+        group[:] = [item for item in group
+                    if item.license_number != doctor.license_number]
+        if not group:
+            self._doctors_by_specialty_town.remove(key)
 
     @staticmethod
     def _name_keys(name: str) -> List[str]:
@@ -194,8 +237,12 @@ class MatchingEngine:
             self.specialty_trie.delete(doctor.specialty, license_number)
             self.specialty_trie.insert(new_specialty, license_number)
             changes["specialty"] = new_specialty
+        if "specialty" in changes or "town" in changes:
+            self._unindex_doctor(doctor)
         for field_name, value in changes.items():
             setattr(doctor, field_name, value)
+        if "specialty" in changes or "town" in changes:
+            self._index_doctor(doctor)
         self._changed()
         return doctor
 
@@ -213,6 +260,7 @@ class MatchingEngine:
         if doctor is None:
             raise KeyError(f"No doctor registered with license {license_number!r}")
         bookings = doctor.schedule.in_order()
+        self._unindex_doctor(doctor)
         self.doctor_table.remove(license_number)
         self.specialty_trie.delete(doctor.specialty, license_number)
         for key in self._name_keys(doctor.name):
@@ -251,7 +299,7 @@ class MatchingEngine:
         cannot be reached by road are left out. Raises ValueError for an
         unknown town.
         """
-        distances = graph.dijkstra(town)
+        distances = self.graph.dijkstra(town)
         found = []
         for license_number in self.specialty_trie.search_exact(specialty):
             doctor = self.doctor_table.get(license_number)
@@ -395,20 +443,25 @@ class MatchingEngine:
         self._changed()
         return average
 
-    def process_next_request(self) -> Optional[MatchResult]:
+    def process_next_request(self, timings=None) -> Optional[MatchResult]:
         """Process the highest-priority request, or return None for an empty heap.
 
         Withdrawn requests are dropped as they reach the top of the heap.
         """
         while True:
+            started = time.perf_counter() if timings is not None else None
             try:
                 request = min_heap.extract_min(self.request_heap)[-1]
             except IndexError:
                 return None
+            if timings is not None:
+                timings["heap"] = timings.get("heap", 0.0) + (
+                    time.perf_counter() - started
+                ) * 1000
             if self._status.get(str(request.request_id)) != WITHDRAWN:
                 break
 
-        result = self._match(request)
+        result = self._match(request, timings)
         key = str(request.request_id)
         self._outcomes.put(key, result)
         if result.matched:
@@ -419,9 +472,19 @@ class MatchingEngine:
         self._changed()
         return result
 
-    def _match(self, request: Request) -> MatchResult:
+    def _match(self, request: Request, timings=None) -> MatchResult:
         """Find the nearest free doctor for one request and book them."""
-        candidate_ids = self.specialty_trie.search_exact(request.specialty)
+        def measured(name, operation):
+            if timings is None:
+                return operation()
+            started = time.perf_counter()
+            result = operation()
+            timings[name] = timings.get(name, 0.0) + (time.perf_counter() - started) * 1000
+            return result
+
+        candidate_ids = measured(
+            "trie", lambda: self.specialty_trie.search_exact(request.specialty)
+        )
         if not candidate_ids:
             return MatchResult(
                 request=request,
@@ -429,45 +492,84 @@ class MatchingEngine:
             )
 
         try:
-            distances = graph.dijkstra(request.town)
+            distances = measured("dijkstra", lambda: self.graph.dijkstra(request.town))
         except ValueError:
             return MatchResult(
                 request=request,
                 reason=f"{UNKNOWN_TOWN_PREFIX} {request.town!r}.",
             )
-        candidates = []
-        for license_number in candidate_ids:
-            doctor = self.doctor_table.get(license_number)
-            if doctor is None or not doctor.verified:
-                continue
-            distance = distances.get(doctor.town, inf)
-            if distance == inf:
-                continue
-            candidates.append((
-                distance,
-                -doctor.rating,
-                doctor.license_number,
-                doctor,
-            ))
+        def distance_tiers():
+            grouped = {}
+            for town, distance in distances.items():
+                if distance != inf:
+                    grouped.setdefault(distance, []).append(town)
+            return sorted(grouped.items())
 
-        candidates.sort(key=lambda candidate: candidate[:3])
-        if not candidates:
-            return MatchResult(
-                request=request,
-                reason=UNREACHABLE,
-            )
+        tiers = measured("sort", distance_tiers)
 
-        for distance, _negative_rating, _license, doctor in candidates:
-            if doctor.schedule.overlaps(request.start, request.end):
-                continue
+        duration = request.end - request.start
+
+        def choose_doctor():
+            nearest_candidate = None
+            for distance, towns in tiers:
+                town_groups = measured("hash lookups", lambda: [
+                    (town, self._doctors_by_specialty_town.get(
+                        self._specialty_town_key(request.specialty, town)
+                    ) or [])
+                    for town in towns
+                ])
+
+                def rank_doctors():
+                    best_at_distance = None
+                    best_free_at_distance = None
+                    for _town, doctors in town_groups:
+                        town_best = next(
+                            (doctor for doctor in doctors if doctor.verified), None
+                        )
+                        if town_best is not None and (
+                                best_at_distance is None
+                                or (-town_best.rating, town_best.license_number)
+                                < (-best_at_distance.rating, best_at_distance.license_number)):
+                            best_at_distance = town_best
+                        town_free = None
+                        for doctor in doctors:
+                            if (doctor.verified and not doctor.schedule.overlaps(
+                                    request.start, request.end)):
+                                town_free = doctor
+                                break
+                        if town_free is not None and (
+                                best_free_at_distance is None
+                                or (-town_free.rating, town_free.license_number)
+                                < (-best_free_at_distance.rating,
+                                   best_free_at_distance.license_number)):
+                            best_free_at_distance = town_free
+                    return best_at_distance, best_free_at_distance
+
+                best_at_distance, best_free_at_distance = measured(
+                    "interval checks", rank_doctors
+                )
+                if nearest_candidate is None and best_at_distance is not None:
+                    nearest_candidate = (distance, best_at_distance)
+                if best_free_at_distance is not None:
+                    return nearest_candidate, (distance, best_free_at_distance)
+            return nearest_candidate, None
+
+        nearest, selected = choose_doctor()
+
+        if nearest is None:
+            return MatchResult(request=request, reason=UNREACHABLE)
+        if selected is not None:
+            distance, doctor = selected
+            _route_distance, route = self.graph.shortest_path(request.town, doctor.town)
             doctor.schedule.insert(request.start, request.end)
             result = MatchResult(
                 request=request,
                 doctor=doctor,
                 distance_km=distance,
+                route=route,
                 start=request.start,
                 end=request.end,
-                fee_etb=doctor.rate * (request.end - request.start),
+                fee_etb=doctor.rate * duration,
             )
             if self.activity_log is not None:
                 self.activity_log.add_head({
@@ -480,16 +582,19 @@ class MatchingEngine:
                 })
             return result
 
-        nearest = candidates[0]
-        duration = request.end - request.start
-        alternative_slot = nearest[3].schedule.next_free_slot(
+        nearest_doctor_distance, nearest_doctor = nearest
+        _route_distance, route = self.graph.shortest_path(
+            request.town, nearest_doctor.town
+        )
+        alternative_slot = nearest_doctor.schedule.next_free_slot(
             request.start, duration
         )
         return MatchResult(
             request=request,
-            distance_km=nearest[0],
+            distance_km=nearest_doctor_distance,
+            route=route,
             alternative_slot=alternative_slot,
-            suggested_doctor=nearest[3],
+            suggested_doctor=nearest_doctor,
             reason=ALL_BOOKED,
         )
 
@@ -611,5 +716,7 @@ class MatchingEngine:
         if doctor is None:
             raise KeyError(f"No doctor registered with license {license_number!r}")
         doctor.add_rating(stars)
+        self._unindex_doctor(doctor)
+        self._index_doctor(doctor)
         self._changed()
         return doctor.rating

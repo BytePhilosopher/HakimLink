@@ -174,17 +174,17 @@ Each decision sends the doctor a notification.
 
 1. **Triage.** Take the smallest entry off the Min-Heap: the most urgent request, then the earliest, then the lowest ID. Requests the owner has withdrawn are skipped as they come out (*lazy deletion*).
 2. **Who can treat this?** Look up the specialty in the specialty Trie with `search_exact`. This gives a set of license numbers.
-3. **How far is each doctor?** Run Dijkstra once from the request's town. This gives the distance by road to every town.
-4. **Filter.** For each license, look up the doctor in the Hash Table. Drop doctors that are missing, *unverified* or *unreachable* (distance = ∞).
-5. **Rank.** Sort the candidates by **distance ↑, rating ↓, license ↑** (see §3.5).
-6. **Book.** Go through the candidates in that order and ask each doctor's Interval Tree `overlaps(start, end)`. Book the first doctor who is free: insert the interval, compute **fee = rate × hours**, and log a *booking* event.
-7. **No one free?** Return *not matched*, together with the **next free slot** of the nearest candidate (`next_free_slot`). This is only a suggestion; nothing is booked.
+3. **How far is each doctor?** Run Dijkstra on the request's engine-owned Graph. It returns distances and caches them by source; its predecessor map reconstructs the route.
+4. **Find candidates efficiently.** The engine keeps doctors grouped by normalized `(specialty, town)`, with each town's group ordered by rating then license.
+5. **Visit distance tiers.** Check town groups from nearest to farthest. For each equal-distance tier, compare free doctors by **rating ↓, license ↑**. Stop at the first tier with a free doctor; do not sort all `c` specialty candidates. Distance is the primary ranking key.
+6. **Book.** Ask the selected doctor's Interval Tree `overlaps(start, end)`. If free, insert the interval, compute **fee = rate × hours**, get the shortest route, and log a *booking* event.
+7. **No one free?** Return *not matched*, together with the **next free slot** of the nearest verified candidate (`next_free_slot`). This is only a suggestion; nothing is booked.
 
 **Possible outcomes**
 
 | Result | Reason given |
 |---|---|
-| Booked | doctor, distance, time, fee |
+| Booked | doctor, distance, shortest route, time, fee |
 | Not matched | *No doctor matches the requested specialty.* |
 | Not matched | *Unknown request town 'X'.* |
 | Not matched | *No verified doctor is reachable from the request town.* |
@@ -196,6 +196,7 @@ Each decision sends the doctor a notification.
 - **Bookings are half-open `[start, end)`.** A 14:00–15:00 booking and a 15:00–16:00 booking do **not** clash, so the same doctor can do back-to-back visits.
 - **Two requests for the same doctor at the same time:** the first one processed (the higher priority) gets that doctor. The second one goes to the next-nearest free doctor.
 - **The doctor is in the patient's own town:** the distance is 0 km, and the notification says *"in your town"*.
+- **Equal-distance towns:** consider all doctors in that tier before selecting; rating and then license break ties. A farther doctor never beats a free doctor in a nearer tier.
 - **Automatic matching** runs in a background thread every 10 seconds (`--match-every`; `0` turns it off). It *waits a little on purpose*, so that the heap order, not the order of arrival, decides who gets a scarce doctor. If one round fails, the error is logged and the thread keeps going.
 - **One lock (`RLock`)** wraps every API call and every matching round, so two of them can never change the engine at the same time.
 
