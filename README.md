@@ -142,8 +142,9 @@ min_heap.request_priority(urgency, arrival_time, request_id)
 from hakimlink.structures.trie import Trie
 trie = Trie()                       # case-insensitive
 trie.insert(word, license); trie.delete(word, license)
-trie.search_exact(word)             # set of licenses
-trie.search_prefix(prefix)          # {word: set_of_licenses}
+trie.search_exact(word)             # copied set; set() if missing
+trie.search_prefix(prefix, limit=None) # word -> copied license sets; None = all
+trie.search_prefix(prefix, limit=20) # at most 20 words; {} if no matches or limit <= 0
 
 from hakimlink.structures.interval_tree import IntervalTree
 schedule = IntervalTree()           # half-open [start, end)
